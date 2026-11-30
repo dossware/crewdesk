@@ -1,43 +1,85 @@
-import { env } from "cloudflare:workers";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { env, waitUntil } from "cloudflare:workers";
+import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { Effect, Result } from "effect";
 import { readJsonObject } from "./json-body";
-import { decryptApiKey, encryptApiKey } from "./local-workspace-crypto";
+import {
+  type AgentScope,
+  canEditAgent,
+  isAgentScope,
+  requestedScope,
+  resolveAdminRole,
+} from "./local-workspace-access";
+import { decryptApiKey, decryptMcpAuth, encryptApiKey, encryptMcpAuth } from "./local-workspace-crypto";
+import {
+  DEFAULT_STEP_CAP,
+  isStaleJob,
+  isTaskStatus,
+  type JobHooks,
+  type JobTask,
+  runJobLoop,
+  taskStepPrompt,
+} from "./local-workspace-jobs";
+import {
+  bytesToText,
+  deleteLibraryBytes,
+  isTextMime,
+  libraryRoot,
+  libraryStorageKey,
+  quotaExceeded,
+  readLibraryBytes,
+  sanitizeFileName,
+  sanitizeFolder,
+  textToBytes,
+  writeLibraryBytes,
+} from "./local-workspace-library";
+import {
+  assertRemoteHttpUrl,
+  callMcpTool,
+  isMcpTransport,
+  listMcpTools,
+  mcpToolName,
+  parseTools,
+} from "./local-workspace-mcp";
+import { isLocalProvider, type LocalProvider, ProviderError, runToolLoop } from "./local-workspace-providers";
+import {
+  DEFAULT_SCHEDULE_TIMEZONE,
+  isValidHour,
+  isValidMinute,
+  isValidTimeZone,
+  nextDailyRun,
+} from "./local-workspace-schedule";
+import {
+  ASK_AGENT_MAX_DEPTH,
+  agentsForReply,
+  buildAgentSystemPrompt,
+  DEFAULT_AVATAR,
+  dispatchWorkspaceTool,
+  emptyEffects,
+  isAvatarLook,
+  mergeEffects,
+  type PublicAgent,
+  type PublicFile,
+  type PublicGroup,
+  type PublicSchedule,
+  type PublicTask,
+  type RosterAgent,
+  resolveRosterAgent,
+  type ToolDefinition,
+  titleFrom,
+  WORKSPACE_TOOLS,
+  type WorkspaceToolContext,
+} from "./local-workspace-tools";
 import { json } from "./request-auth";
 import { requireWorkerBindings, type WorkerBindings } from "./types";
-
-const PROVIDERS = ["anthropic", "openai", "gemini"] as const;
-export type LocalProvider = (typeof PROVIDERS)[number];
-
-const FLAME_STYLES = ["aura", "blaze", "wisps"] as const;
-const FLAME_COLORS = ["blue", "red", "purple", "gold"] as const;
-const FLAME_SHAPES = ["knight", "mage", "beast", "rogue"] as const;
-const DEFAULT_AVATAR = "aura.blue.knight";
-
-function isAvatar(value: unknown): value is string {
-  if (!isString(value)) return false;
-  const [style, color, shape] = value.split(".");
-  return (
-    FLAME_STYLES.some((item) => item === style) &&
-    FLAME_COLORS.some((item) => item === color) &&
-    FLAME_SHAPES.some((item) => item === shape)
-  );
-}
-
-const MODELS: Record<LocalProvider, string> = {
-  anthropic: "claude-sonnet-4-5",
-  openai: "gpt-4.1-mini",
-  gemini: "gemini-2.0-flash",
-};
 
 const NAME_MAX = 80;
 const INSTRUCTIONS_MAX = 4000;
 const MESSAGE_MAX = 32_000;
 const KEY_MIN = 8;
 const KEY_MAX = 512;
-const TITLE_MAX = 60;
-const HISTORY_LIMIT = 40;
-const PROVIDER_TIMEOUT_MS = 60_000;
+const AGENT_COLUMNS = "id, user_id, name, avatar, instructions, scope, created_at, updated_at";
+const CONVERSATION_COLUMNS = "id, agent_id, group_id, turn_agent_id, title, created_at, updated_at";
+const MESSAGE_COLUMNS = "id, role, content, agent_id, created_at";
 
 interface SettingsRow {
   provider: string;
@@ -45,48 +87,97 @@ interface SettingsRow {
   key_iv: string;
   key_last4: string;
 }
-
 interface AgentRow {
   id: string;
+  user_id: string;
   name: string;
   avatar: string;
   instructions: string;
+  scope: AgentScope;
   created_at: number;
   updated_at: number;
 }
-
 interface ConversationRow {
   id: string;
   agent_id: string;
+  group_id: string | null;
+  turn_agent_id: string | null;
   title: string;
   created_at: number;
   updated_at: number;
 }
-
 interface MessageRow {
   id: string;
   role: string;
   content: string;
+  agent_id: string | null;
   created_at: number;
+}
+interface GroupRow {
+  id: string;
+  name: string;
+  created_at: number;
+  updated_at: number;
+}
+interface TaskRow {
+  id: string;
+  user_id: string;
+  conversation_id: string | null;
+  agent_id: string | null;
+  title: string;
+  prompt: string;
+  status: string;
+  step: number;
+  step_cap: number;
+  log: string;
+  result: string | null;
+  created_at: number;
+  updated_at: number;
+}
+interface FileRow {
+  id: string;
+  user_id: string;
+  scope: string;
+  folder: string;
+  name: string;
+  mime: string;
+  size: number;
+  storage_key: string;
+  created_at: number;
+  updated_at: number;
+}
+interface ScheduleRow {
+  id: string;
+  user_id: string;
+  name: string;
+  prompt: string;
+  agent_id: string | null;
+  group_id: string | null;
+  hour: number;
+  minute: number;
+  timezone: string;
+  paused: number;
+  last_run_at: number | null;
+  next_run_at: number;
+  created_at: number;
+  updated_at: number;
+}
+interface McpRow {
+  id: string;
+  name: string;
+  url: string;
+  transport: string;
+  auth_header: string | null;
+  auth_ciphertext: string | null;
+  auth_iv: string | null;
+  auth_present: number;
+  tools_json: string;
+  created_at: number;
+  updated_at: number;
 }
 
 function failure(status: number, code: string, message: string): Response {
   return json({ error: { code, message } }, status);
-}
-
-function isProvider(value: unknown): value is LocalProvider {
-  return isString(value) && PROVIDERS.some((item) => item === value);
-}
-
-class ProviderError extends Error {
-  readonly code = "provider_error";
-  constructor(
-    message: string,
-    readonly status: number,
-  ) {
-    super(message);
-    this.name = "ProviderError";
-  }
 }
 
 function trimName(value: unknown): string | null {
@@ -113,12 +204,6 @@ function last4(key: string): string {
   return key.slice(-4);
 }
 
-function titleFrom(content: string): string {
-  const line = content.trim().replace(/\s+/gu, " ");
-  if (line.length <= TITLE_MAX) return line || "New chat";
-  return `${line.slice(0, TITLE_MAX - 1).trimEnd()}…`;
-}
-
 async function queryFirst<T>(database: D1Database, sql: string, ...values: unknown[]): Promise<T | null> {
   const result = await database
     .prepare(sql)
@@ -142,7 +227,7 @@ async function queryRun(database: D1Database, sql: string, ...values: unknown[])
     .run();
 }
 
-function encryptionSecret(bindings: WorkerBindings): string | null {
+function encryptionSecret(bindings: Partial<WorkerBindings>): string | null {
   const secret =
     bindings.WORKSPACE_KEY_SECRET?.trim() ||
     bindings.SITE_REPORT_HASH_SECRET?.trim() ||
@@ -152,7 +237,7 @@ function encryptionSecret(bindings: WorkerBindings): string | null {
   return secret.length >= 16 ? secret : null;
 }
 
-function providerEndpoint(bindings: WorkerBindings, fallback: string): string {
+function providerEndpoint(bindings: Partial<WorkerBindings>, fallback: string): string {
   const base = bindings.WORKSPACE_PROVIDER_BASE_URL?.trim();
   if (!base) return fallback;
   try {
@@ -163,12 +248,17 @@ function providerEndpoint(bindings: WorkerBindings, fallback: string): string {
   }
 }
 
-function publicAgent(row: AgentRow) {
+function dataDirectory(bindings: Partial<WorkerBindings>): string {
+  return bindings.WORKSPACE_DATA_DIR?.trim() || "/data";
+}
+
+function publicAgent(row: AgentRow): PublicAgent {
   return {
     id: row.id,
     name: row.name,
     avatar: row.avatar,
     instructions: row.instructions,
+    scope: isAgentScope(row.scope) ? row.scope : "personal",
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -178,6 +268,8 @@ function publicConversation(row: ConversationRow) {
   return {
     id: row.id,
     agentId: row.agent_id,
+    groupId: row.group_id,
+    turnAgentId: row.turn_agent_id,
     title: row.title,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -185,7 +277,83 @@ function publicConversation(row: ConversationRow) {
 }
 
 function publicMessage(row: MessageRow) {
-  return { id: row.id, role: row.role, content: row.content, createdAt: row.created_at };
+  return { id: row.id, role: row.role, content: row.content, agentId: row.agent_id, createdAt: row.created_at };
+}
+
+function publicGroup(row: GroupRow, agentIds: string[]): PublicGroup {
+  return { id: row.id, name: row.name, agentIds, createdAt: row.created_at, updatedAt: row.updated_at };
+}
+
+function publicTask(row: TaskRow): PublicTask {
+  return {
+    id: row.id,
+    title: row.title,
+    prompt: row.prompt,
+    status: row.status,
+    step: row.step,
+    stepCap: row.step_cap,
+    log: row.log,
+    result: row.result,
+    conversationId: row.conversation_id,
+    agentId: row.agent_id,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function publicFile(row: FileRow): PublicFile {
+  return {
+    id: row.id,
+    name: row.name,
+    folder: row.folder,
+    scope: isAgentScope(row.scope) ? row.scope : "personal",
+    mime: row.mime,
+    size: row.size,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function publicSchedule(row: ScheduleRow): PublicSchedule {
+  return {
+    id: row.id,
+    name: row.name,
+    prompt: row.prompt,
+    hour: row.hour,
+    minute: row.minute,
+    timezone: row.timezone,
+    paused: row.paused === 1,
+    agentId: row.agent_id,
+    groupId: row.group_id,
+    lastRunAt: row.last_run_at,
+    nextRunAt: row.next_run_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function parseJsonArray(value: string): unknown[] {
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function publicMcp(row: McpRow, agentIds: string[]) {
+  return {
+    id: row.id,
+    name: row.name,
+    url: row.url,
+    transport: row.transport,
+    authHeader: row.auth_header,
+    authPresent: row.auth_present === 1,
+    tools: parseTools({ tools: parseJsonArray(row.tools_json) }),
+    agentIds,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
 }
 
 async function loadSettings(database: D1Database, userId: string): Promise<SettingsRow | null> {
@@ -196,13 +364,51 @@ async function loadSettings(database: D1Database, userId: string): Promise<Setti
   );
 }
 
-async function requireOwnedAgent(database: D1Database, userId: string, agentId: string): Promise<AgentRow | null> {
-  return queryFirst<AgentRow>(
+async function loadUserEmail(database: D1Database, userId: string): Promise<string | null> {
+  const row = await queryFirst<{ email: string }>(database, "SELECT email FROM users WHERE id = ?", userId);
+  return row?.email ?? null;
+}
+
+async function ensureAdmin(database: D1Database, bindings: Partial<WorkerBindings>, userId: string): Promise<boolean> {
+  const admins = await queryAll<{ user_id: string }>(database, "SELECT user_id FROM local_workspace_admins");
+  const email = await loadUserEmail(database, userId);
+  const role = resolveAdminRole({
+    existingAdmins: admins.map((row) => row.user_id),
+    userId,
+    userEmail: email,
+    ownerEmail: bindings.WORKSPACE_OWNER_EMAIL,
+    ownerUserId: bindings.WORKSPACE_OWNER_USER_ID,
+  });
+  if (role.claim || (role.isAdmin && !admins.some((row) => row.user_id === userId))) {
+    await queryRun(
+      database,
+      "INSERT OR IGNORE INTO local_workspace_admins (user_id, created_at) VALUES (?, ?)",
+      userId,
+      Date.now(),
+    );
+  }
+  return role.isAdmin;
+}
+
+async function requireVisibleAgent(database: D1Database, userId: string, agentId: string): Promise<AgentRow | null> {
+  const row = await queryFirst<AgentRow>(
     database,
-    "SELECT id, name, avatar, instructions, created_at, updated_at FROM local_workspace_agents WHERE id = ? AND user_id = ?",
+    `SELECT ${AGENT_COLUMNS} FROM local_workspace_agents WHERE id = ?`,
     agentId,
+  );
+  if (!row) return null;
+  const scope = isAgentScope(row.scope) ? row.scope : "personal";
+  const visible = scope === "shared" || row.user_id === userId;
+  return visible ? { ...row, scope } : null;
+}
+
+async function listVisibleAgents(database: D1Database, userId: string): Promise<AgentRow[]> {
+  const rows = await queryAll<AgentRow>(
+    database,
+    `SELECT ${AGENT_COLUMNS} FROM local_workspace_agents WHERE user_id = ? OR scope = 'shared' ORDER BY updated_at DESC`,
     userId,
   );
+  return rows.map((row) => ({ ...row, scope: isAgentScope(row.scope) ? row.scope : "personal" }));
 }
 
 async function requireOwnedConversation(
@@ -212,188 +418,698 @@ async function requireOwnedConversation(
 ): Promise<ConversationRow | null> {
   return queryFirst<ConversationRow>(
     database,
-    "SELECT id, agent_id, title, created_at, updated_at FROM local_workspace_conversations WHERE id = ? AND user_id = ?",
+    `SELECT ${CONVERSATION_COLUMNS} FROM local_workspace_conversations WHERE id = ? AND user_id = ?`,
     conversationId,
     userId,
   );
 }
 
-async function completeChat(options: {
-  provider: LocalProvider;
-  apiKey: string;
-  instructions: string;
-  history: MessageRow[];
-  userMessage: string;
-  bindings: WorkerBindings;
-}): Promise<string> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), PROVIDER_TIMEOUT_MS);
-  try {
-    if (options.provider === "anthropic") return await completeAnthropic(options, controller.signal);
-    if (options.provider === "openai") return await completeOpenAi(options, controller.signal);
-    return await completeGemini(options, controller.signal);
-  } finally {
-    clearTimeout(timer);
-  }
+async function requireOwnedGroup(database: D1Database, userId: string, groupId: string): Promise<GroupRow | null> {
+  return queryFirst<GroupRow>(
+    database,
+    "SELECT id, name, created_at, updated_at FROM local_workspace_groups WHERE id = ? AND user_id = ?",
+    groupId,
+    userId,
+  );
 }
 
-function historyTurns(history: MessageRow[]): { role: "user" | "assistant"; content: string }[] {
-  const turns: { role: "user" | "assistant"; content: string }[] = [];
-  for (const row of history) {
-    if (row.role !== "user" && row.role !== "assistant") continue;
-    if (!row.content.trim()) continue;
-    turns.push({ role: row.role, content: row.content });
-  }
-  return turns.slice(-HISTORY_LIMIT);
+async function groupMemberIds(database: D1Database, groupId: string): Promise<string[]> {
+  const rows = await queryAll<{ agent_id: string }>(
+    database,
+    "SELECT agent_id FROM local_workspace_group_members WHERE group_id = ? ORDER BY added_at ASC",
+    groupId,
+  );
+  return rows.map((row) => row.agent_id);
 }
 
-async function readProviderJson(response: Response) {
-  const text = await response.text();
-  try {
-    const value = JSON.parse(text);
-    return isDynamicRecord(value) ? value : null;
-  } catch {
-    return null;
+async function loadGroupMembers(database: D1Database, userId: string, groupId: string): Promise<AgentRow[]> {
+  const members: AgentRow[] = [];
+  for (const id of await groupMemberIds(database, groupId)) {
+    const agent = await requireVisibleAgent(database, userId, id);
+    if (agent) members.push(agent);
   }
+  return members;
 }
 
-function providerFailure(status: number): never {
-  const message =
-    status === 401 || status === 403
-      ? "The API key was refused. Check the key and provider."
-      : status === 429
-        ? "The provider rate-limited the request. Try again in a moment."
-        : "The provider could not complete this request.";
-  throw new ProviderError(message, status >= 400 && status < 600 ? status : 502);
+async function insertAgent(
+  database: D1Database,
+  userId: string,
+  input: { name: string; avatar: string; instructions: string; scope: AgentScope },
+): Promise<AgentRow> {
+  const now = Date.now();
+  const row: AgentRow = {
+    id: crypto.randomUUID(),
+    user_id: userId,
+    name: input.name,
+    avatar: input.avatar,
+    instructions: input.instructions,
+    scope: input.scope,
+    created_at: now,
+    updated_at: now,
+  };
+  await queryRun(
+    database,
+    "INSERT INTO local_workspace_agents (id, user_id, name, avatar, instructions, scope, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    row.id,
+    row.user_id,
+    row.name,
+    row.avatar,
+    row.instructions,
+    row.scope,
+    row.created_at,
+    row.updated_at,
+  );
+  return row;
 }
 
-function textFromAnthropic(body: Awaited<ReturnType<typeof readProviderJson>>): string | null {
-  if (!body) return null;
-  for (const part of Array.isArray(body.content) ? body.content : []) {
-    if (!isDynamicRecord(part) || part.type !== "text" || !isString(part.text)) continue;
-    const text = part.text.trim();
-    if (text) return text;
+async function insertGroup(
+  database: D1Database,
+  userId: string,
+  name: string,
+  agentIds: string[],
+): Promise<{ row: GroupRow; agentIds: string[] }> {
+  const unique = [...new Set(agentIds)];
+  const now = Date.now();
+  const row: GroupRow = { id: crypto.randomUUID(), name, created_at: now, updated_at: now };
+  await queryRun(
+    database,
+    "INSERT INTO local_workspace_groups (id, user_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+    row.id,
+    userId,
+    row.name,
+    row.created_at,
+    row.updated_at,
+  );
+  for (const agentId of unique) {
+    await queryRun(
+      database,
+      "INSERT INTO local_workspace_group_members (group_id, agent_id, added_at) VALUES (?, ?, ?)",
+      row.id,
+      agentId,
+      now,
+    );
   }
+  return { row, agentIds: unique };
+}
+
+async function insertConversation(
+  database: D1Database,
+  userId: string,
+  input: { agentId: string; groupId?: string | null; title?: string },
+): Promise<ConversationRow> {
+  const now = Date.now();
+  const row: ConversationRow = {
+    id: crypto.randomUUID(),
+    agent_id: input.agentId,
+    group_id: input.groupId ?? null,
+    turn_agent_id: null,
+    title: input.title ?? "New chat",
+    created_at: now,
+    updated_at: now,
+  };
+  await queryRun(
+    database,
+    "INSERT INTO local_workspace_conversations (id, user_id, agent_id, group_id, turn_agent_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    row.id,
+    userId,
+    row.agent_id,
+    row.group_id,
+    row.turn_agent_id,
+    row.title,
+    row.created_at,
+    row.updated_at,
+  );
+  return row;
+}
+
+async function insertMessage(database: D1Database, conversationId: string, row: MessageRow): Promise<void> {
+  await queryRun(
+    database,
+    "INSERT INTO local_workspace_messages (id, conversation_id, role, content, agent_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    row.id,
+    conversationId,
+    row.role,
+    row.content,
+    row.agent_id,
+    row.created_at,
+  );
+}
+
+async function insertTask(
+  database: D1Database,
+  userId: string,
+  input: { title: string; prompt: string; agentId: string; conversationId?: string },
+): Promise<TaskRow> {
+  const now = Date.now();
+  const row: TaskRow = {
+    id: crypto.randomUUID(),
+    user_id: userId,
+    conversation_id: input.conversationId ?? null,
+    agent_id: input.agentId,
+    title: input.title,
+    prompt: input.prompt,
+    status: "queued",
+    step: 0,
+    step_cap: DEFAULT_STEP_CAP,
+    log: "",
+    result: null,
+    created_at: now,
+    updated_at: now,
+  };
+  await queryRun(
+    database,
+    "INSERT INTO local_workspace_tasks (id, user_id, conversation_id, agent_id, title, prompt, status, step, step_cap, log, result, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    row.id,
+    row.user_id,
+    row.conversation_id,
+    row.agent_id,
+    row.title,
+    row.prompt,
+    row.status,
+    row.step,
+    row.step_cap,
+    row.log,
+    row.result,
+    row.created_at,
+    row.updated_at,
+  );
+  return row;
+}
+
+async function loadTask(database: D1Database, taskId: string, userId?: string): Promise<TaskRow | null> {
+  return userId
+    ? queryFirst<TaskRow>(database, "SELECT * FROM local_workspace_tasks WHERE id = ? AND user_id = ?", taskId, userId)
+    : queryFirst<TaskRow>(database, "SELECT * FROM local_workspace_tasks WHERE id = ?", taskId);
+}
+
+function taskFromRow(row: TaskRow): JobTask {
+  return {
+    id: row.id,
+    title: row.title,
+    prompt: row.prompt,
+    status: isTaskStatus(row.status) ? row.status : "failed",
+    step: row.step,
+    stepCap: row.step_cap,
+    log: row.log,
+    result: row.result,
+    conversationId: row.conversation_id,
+    agentId: row.agent_id,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+async function saveJobTask(database: D1Database, task: JobTask, userId: string): Promise<void> {
+  await queryRun(
+    database,
+    "UPDATE local_workspace_tasks SET status = ?, step = ?, log = ?, result = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+    task.status,
+    task.step,
+    task.log,
+    task.result,
+    task.updatedAt,
+    task.id,
+    userId,
+  );
+}
+
+async function findOrCreateConversation(
+  database: D1Database,
+  userId: string,
+  input: { agentId: string; groupId?: string | null },
+): Promise<ConversationRow> {
+  if (input.groupId) {
+    const existing = await queryFirst<ConversationRow>(
+      database,
+      `SELECT ${CONVERSATION_COLUMNS} FROM local_workspace_conversations WHERE user_id = ? AND group_id = ? ORDER BY updated_at DESC`,
+      userId,
+      input.groupId,
+    );
+    if (existing) return existing;
+    return insertConversation(database, userId, { agentId: input.agentId, groupId: input.groupId });
+  }
+  const existing = await queryFirst<ConversationRow>(
+    database,
+    `SELECT ${CONVERSATION_COLUMNS} FROM local_workspace_conversations WHERE user_id = ? AND agent_id = ? AND group_id IS NULL ORDER BY updated_at DESC`,
+    userId,
+    input.agentId,
+  );
+  if (existing) return existing;
+  return insertConversation(database, userId, { agentId: input.agentId });
+}
+
+async function visibleFile(database: D1Database, userId: string, fileId: string): Promise<FileRow | null> {
+  const row = await queryFirst<FileRow>(database, "SELECT * FROM local_workspace_files WHERE id = ?", fileId);
+  if (!row) return null;
+  if (row.scope === "shared" || row.user_id === userId) return row;
   return null;
 }
 
-function textFromOpenAi(body: Awaited<ReturnType<typeof readProviderJson>>): string | null {
-  if (!body || !Array.isArray(body.choices)) return null;
-  const first = body.choices[0];
-  if (!isDynamicRecord(first) || !isDynamicRecord(first.message) || !isString(first.message.content)) return null;
-  const text = first.message.content.trim();
-  return text || null;
+async function usedLibraryBytes(database: D1Database, userId: string, scope: AgentScope): Promise<number> {
+  const row =
+    scope === "shared"
+      ? await queryFirst<{ used: number }>(
+          database,
+          "SELECT COALESCE(SUM(size), 0) AS used FROM local_workspace_files WHERE scope = 'shared'",
+        )
+      : await queryFirst<{ used: number }>(
+          database,
+          "SELECT COALESCE(SUM(size), 0) AS used FROM local_workspace_files WHERE user_id = ? AND scope = 'personal'",
+          userId,
+        );
+  return row?.used ?? 0;
 }
 
-function textFromGemini(body: Awaited<ReturnType<typeof readProviderJson>>): string | null {
-  if (!body || !Array.isArray(body.candidates)) return null;
-  const first = body.candidates[0];
-  if (!isDynamicRecord(first) || !isDynamicRecord(first.content) || !Array.isArray(first.content.parts)) return null;
-  const text = first.content.parts
-    .map((part) => (isDynamicRecord(part) && isString(part.text) ? part.text : ""))
-    .join("")
-    .trim();
-  return text || null;
+function normalizeAuthValue(token: string): string {
+  return token.includes(" ") ? token : `Bearer ${token}`;
 }
 
-async function completeAnthropic(
-  options: {
-    apiKey: string;
-    instructions: string;
-    history: MessageRow[];
-    userMessage: string;
-    bindings: WorkerBindings;
-  },
-  signal: AbortSignal,
-): Promise<string> {
-  const messages = [...historyTurns(options.history), { role: "user" as const, content: options.userMessage }];
-  const response = await fetch(providerEndpoint(options.bindings, "https://api.anthropic.com/v1/messages"), {
-    method: "POST",
-    signal,
-    headers: {
-      "Content-Type": "application/json",
-      "anthropic-version": "2023-06-01",
-      "x-api-key": options.apiKey,
-    },
-    body: JSON.stringify({
-      model: MODELS.anthropic,
-      max_tokens: 4096,
-      system: options.instructions || undefined,
-      messages,
-    }),
-  });
-  if (!response.ok) providerFailure(response.status);
-  const text = textFromAnthropic(await readProviderJson(response));
-  if (!text) providerFailure(502);
-  return text;
+async function mcpAuthValue(secret: string, row: McpRow): Promise<string | undefined> {
+  if (!row.auth_present || !row.auth_ciphertext || !row.auth_iv) return undefined;
+  return decryptMcpAuth(secret, row.auth_ciphertext, row.auth_iv);
 }
 
-async function completeOpenAi(
-  options: {
-    apiKey: string;
-    instructions: string;
-    history: MessageRow[];
-    userMessage: string;
-    bindings: WorkerBindings;
-  },
-  signal: AbortSignal,
-): Promise<string> {
-  const messages: { role: string; content: string }[] = [];
-  if (options.instructions) messages.push({ role: "system", content: options.instructions });
-  for (const turn of historyTurns(options.history)) messages.push(turn);
-  messages.push({ role: "user", content: options.userMessage });
-  const response = await fetch(providerEndpoint(options.bindings, "https://api.openai.com/v1/chat/completions"), {
-    method: "POST",
-    signal,
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${options.apiKey}`,
-    },
-    body: JSON.stringify({ model: MODELS.openai, messages }),
-  });
-  if (!response.ok) providerFailure(response.status);
-  const text = textFromOpenAi(await readProviderJson(response));
-  if (!text) providerFailure(502);
-  return text;
-}
-
-async function completeGemini(
-  options: {
-    apiKey: string;
-    instructions: string;
-    history: MessageRow[];
-    userMessage: string;
-    bindings: WorkerBindings;
-  },
-  signal: AbortSignal,
-): Promise<string> {
-  const contents = historyTurns(options.history).map((turn) => ({
-    role: turn.role === "assistant" ? "model" : "user",
-    parts: [{ text: turn.content }],
-  }));
-  contents.push({ role: "user", parts: [{ text: options.userMessage }] });
-  const response = await fetch(
-    providerEndpoint(
-      options.bindings,
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
-    ),
-    {
-      method: "POST",
-      signal,
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": options.apiKey,
-      },
-      body: JSON.stringify({
-        system_instruction: options.instructions ? { parts: [{ text: options.instructions }] } : undefined,
-        contents,
-      }),
-    },
+async function mcpToolsForAgent(
+  database: D1Database,
+  userId: string,
+  agentId: string,
+): Promise<{ tools: ToolDefinition[]; call: (name: string, input: DynamicRecord) => Promise<string> }> {
+  const servers = await queryAll<McpRow>(
+    database,
+    `SELECT s.id, s.name, s.url, s.transport, s.auth_header, s.auth_ciphertext, s.auth_iv, s.auth_present, s.tools_json, s.created_at, s.updated_at
+       FROM local_workspace_mcp_servers s
+       JOIN local_workspace_mcp_agent_access a ON a.server_id = s.id
+      WHERE s.user_id = ? AND a.agent_id = ?`,
+    userId,
+    agentId,
   );
-  if (!response.ok) providerFailure(response.status);
-  const text = textFromGemini(await readProviderJson(response));
-  if (!text) providerFailure(502);
-  return text;
+  const tools: ToolDefinition[] = [];
+  const byName = new Map<string, { server: McpRow; toolName: string }>();
+  for (const server of servers) {
+    for (const tool of parseTools({ tools: parseJsonArray(server.tools_json) })) {
+      const name = mcpToolName(server.id, tool.name);
+      tools.push({
+        name,
+        description: `${tool.description} (MCP: ${server.name})`.trim(),
+        parameters: tool.parameters,
+      });
+      byName.set(name, { server, toolName: tool.name });
+    }
+  }
+  return {
+    tools,
+    call: async (name, input) => {
+      const match = byName.get(name);
+      if (!match) return "That MCP tool is not available.";
+      const secret = encryptionSecret(requireWorkerBindings(env));
+      if (!secret) return "The MCP connector could not be unlocked.";
+      const authValue = await mcpAuthValue(secret, match.server);
+      if (!isMcpTransport(match.server.transport)) return "The MCP connector transport is invalid.";
+      return callMcpTool({
+        url: match.server.url,
+        transport: match.server.transport,
+        headerName: match.server.auth_header ?? undefined,
+        authValue,
+        name: match.toolName,
+        arguments: input,
+      });
+    },
+  };
+}
+
+function toRoster(row: AgentRow): RosterAgent {
+  return {
+    id: row.id,
+    name: row.name,
+    scope: isAgentScope(row.scope) ? row.scope : "personal",
+    instructions: row.instructions,
+  };
+}
+
+async function buildInstructions(database: D1Database, userId: string, agent: AgentRow): Promise<string> {
+  const visible = await listVisibleAgents(database, userId);
+  return buildAgentSystemPrompt(toRoster(agent), visible.filter((item) => item.id !== agent.id).map(toRoster));
+}
+
+function createToolContext(options: {
+  database: D1Database;
+  bindings: WorkerBindings;
+  userId: string;
+  isAdmin: boolean;
+  conversationId?: string;
+  currentAgentId?: string;
+  askDepth?: number;
+  provider?: LocalProvider;
+  apiKey?: string;
+  scheduleTask: (task: TaskRow) => void;
+}): WorkspaceToolContext {
+  const { database, bindings, userId, isAdmin } = options;
+  const root = libraryRoot(dataDirectory(bindings));
+  const askDepth = options.askDepth ?? 0;
+  return {
+    isAdmin,
+    userId,
+    conversationId: options.conversationId,
+    currentAgentId: options.currentAgentId,
+    askDepth,
+    async listAgents() {
+      return (await listVisibleAgents(database, userId)).map(toRoster);
+    },
+    async askAgent(query, message) {
+      if (askDepth >= ASK_AGENT_MAX_DEPTH) throw new Error("The consultation depth limit was reached.");
+      if (!options.provider || !options.apiKey) {
+        throw new Error("Add an API key in Settings before consulting another agent.");
+      }
+      const visible = await listVisibleAgents(database, userId);
+      const target = resolveRosterAgent(query, visible.map(toRoster));
+      if (!target) throw new Error("That agent was not found.");
+      if (target.id === options.currentAgentId) throw new Error("An agent cannot consult itself.");
+      const row = visible.find((item) => item.id === target.id);
+      if (!row) throw new Error("That agent was not found.");
+      const from = options.currentAgentId ? visible.find((item) => item.id === options.currentAgentId) : null;
+      const mcp = await mcpToolsForAgent(database, userId, row.id);
+      const nested = createToolContext({
+        ...options,
+        currentAgentId: row.id,
+        askDepth: askDepth + 1,
+      });
+      nested.callMcpTool = mcp.call;
+      const instructions = await buildInstructions(database, userId, row);
+      return runToolLoop({
+        provider: options.provider,
+        apiKey: options.apiKey,
+        instructions,
+        history: [],
+        userMessage: from ? `${from.name} asked you: ${message}` : message,
+        tools: [...WORKSPACE_TOOLS, ...mcp.tools],
+        dispatch: async (call) => (await dispatchWorkspaceTool(call, nested)).text,
+        bindings: { endpoint: (fallback) => providerEndpoint(bindings, fallback) },
+      });
+    },
+    async createAgent(input) {
+      return publicAgent(await insertAgent(database, userId, input));
+    },
+    async createGroup(input) {
+      for (const agentId of input.agentIds) {
+        const agent = await requireVisibleAgent(database, userId, agentId);
+        if (!agent) throw new Error("One of the agents was not found.");
+      }
+      if (input.agentIds.length < 2) throw new Error("A group needs at least two agents.");
+      const created = await insertGroup(database, userId, input.name, input.agentIds);
+      return publicGroup(created.row, created.agentIds);
+    },
+    async addToGroup(input) {
+      const group = await requireOwnedGroup(database, userId, input.groupId);
+      if (!group) throw new Error("The group was not found.");
+      const now = Date.now();
+      for (const agentId of input.agentIds) {
+        const agent = await requireVisibleAgent(database, userId, agentId);
+        if (!agent) throw new Error("One of the agents was not found.");
+        await queryRun(
+          database,
+          "INSERT OR IGNORE INTO local_workspace_group_members (group_id, agent_id, added_at) VALUES (?, ?, ?)",
+          group.id,
+          agentId,
+          now,
+        );
+      }
+      await queryRun(database, "UPDATE local_workspace_groups SET updated_at = ? WHERE id = ?", now, group.id);
+      return publicGroup({ ...group, updated_at: now }, await groupMemberIds(database, group.id));
+    },
+    async startTask(input) {
+      const agent = await requireVisibleAgent(database, userId, input.agentId);
+      if (!agent) throw new Error("The agent was not found.");
+      const row = await insertTask(database, userId, input);
+      options.scheduleTask(row);
+      return publicTask(row);
+    },
+    async saveFile(input) {
+      const name = sanitizeFileName(input.name);
+      if (!name) throw new Error("Enter a valid file name.");
+      const bytes = textToBytes(input.content);
+      const used = await usedLibraryBytes(database, userId, input.scope);
+      if (quotaExceeded(used, bytes.byteLength)) throw new Error("The Library size limit was reached.");
+      const id = crypto.randomUUID();
+      const storageKey = libraryStorageKey(input.scope, userId, id);
+      await writeLibraryBytes(root, storageKey, bytes);
+      const now = Date.now();
+      const row: FileRow = {
+        id,
+        user_id: userId,
+        scope: input.scope,
+        folder: sanitizeFolder(input.folder),
+        name,
+        mime: "text/plain",
+        size: bytes.byteLength,
+        storage_key: storageKey,
+        created_at: now,
+        updated_at: now,
+      };
+      await queryRun(
+        database,
+        "INSERT INTO local_workspace_files (id, user_id, scope, folder, name, mime, size, storage_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        row.id,
+        row.user_id,
+        row.scope,
+        row.folder,
+        row.name,
+        row.mime,
+        row.size,
+        row.storage_key,
+        row.created_at,
+        row.updated_at,
+      );
+      return publicFile(row);
+    },
+    async readFile(input) {
+      const row = input.fileId
+        ? await visibleFile(database, userId, input.fileId)
+        : await queryFirst<FileRow>(
+            database,
+            "SELECT * FROM local_workspace_files WHERE name = ? AND (user_id = ? OR scope = 'shared') ORDER BY updated_at DESC",
+            input.name,
+            userId,
+          );
+      if (!row) throw new Error("The file was not found.");
+      const bytes = await readLibraryBytes(root, row.storage_key);
+      if (!isTextMime(row.mime)) return { name: row.name, content: `[binary file ${row.name}, ${row.size} bytes]` };
+      return { name: row.name, content: bytesToText(bytes) };
+    },
+    async listFiles(input) {
+      const rows = await queryAll<FileRow>(
+        database,
+        "SELECT * FROM local_workspace_files WHERE (user_id = ? OR scope = 'shared') ORDER BY updated_at DESC",
+        userId,
+      );
+      return rows
+        .filter(
+          (row) =>
+            (!input.folder || row.folder === sanitizeFolder(input.folder)) &&
+            (!input.scope || row.scope === input.scope),
+        )
+        .map(publicFile);
+    },
+    async createSchedule(input) {
+      const timezone = input.timezone && isValidTimeZone(input.timezone) ? input.timezone : DEFAULT_SCHEDULE_TIMEZONE;
+      if (!isValidHour(input.hour) || !isValidMinute(input.minute)) throw new Error("Enter a valid time.");
+      if (input.agentId) {
+        const agent = await requireVisibleAgent(database, userId, input.agentId);
+        if (!agent) throw new Error("The agent was not found.");
+      }
+      if (input.groupId) {
+        const group = await requireOwnedGroup(database, userId, input.groupId);
+        if (!group) throw new Error("The group was not found.");
+      }
+      const now = Date.now();
+      const row: ScheduleRow = {
+        id: crypto.randomUUID(),
+        user_id: userId,
+        name: input.name,
+        prompt: input.prompt,
+        agent_id: input.agentId ?? null,
+        group_id: input.groupId ?? null,
+        hour: input.hour,
+        minute: input.minute,
+        timezone,
+        paused: 0,
+        last_run_at: null,
+        next_run_at: nextDailyRun(now, input.hour, input.minute, timezone),
+        created_at: now,
+        updated_at: now,
+      };
+      await queryRun(
+        database,
+        "INSERT INTO local_workspace_schedules (id, user_id, name, prompt, agent_id, group_id, hour, minute, timezone, paused, last_run_at, next_run_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        row.id,
+        row.user_id,
+        row.name,
+        row.prompt,
+        row.agent_id,
+        row.group_id,
+        row.hour,
+        row.minute,
+        row.timezone,
+        row.paused,
+        row.last_run_at,
+        row.next_run_at,
+        row.created_at,
+        row.updated_at,
+      );
+      return publicSchedule(row);
+    },
+  };
+}
+
+function jobHooksFor(
+  bindings: Pick<WorkerBindings, "DB"> & Partial<WorkerBindings>,
+  userId: string,
+  secret: string,
+): JobHooks {
+  const database = bindings.DB;
+  return {
+    now: () => Date.now(),
+    async load(id) {
+      const row = await loadTask(database, id, userId);
+      return row ? taskFromRow(row) : null;
+    },
+    async save(task) {
+      await saveJobTask(database, task, userId);
+    },
+    async postResult(task, content) {
+      if (!task.conversationId) return;
+      const conversation = await requireOwnedConversation(database, userId, task.conversationId);
+      if (!conversation) return;
+      const now = Date.now();
+      await insertMessage(database, conversation.id, {
+        id: crypto.randomUUID(),
+        role: "assistant",
+        content: content || task.title,
+        agent_id: task.agentId,
+        created_at: now,
+      });
+      await queryRun(
+        database,
+        "UPDATE local_workspace_conversations SET updated_at = ? WHERE id = ? AND user_id = ?",
+        now,
+        conversation.id,
+        userId,
+      );
+    },
+    async completeStep(task) {
+      const settings = await loadSettings(database, userId);
+      if (!settings || !isLocalProvider(settings.provider))
+        throw new Error("Add an API key in Settings before running a task.");
+      const agent = task.agentId ? await requireVisibleAgent(database, userId, task.agentId) : null;
+      const apiKey = await decryptApiKey(secret, settings.key_ciphertext, settings.key_iv);
+      const instructions = agent
+        ? await buildInstructions(database, userId, agent)
+        : "You are a background workspace agent.";
+      return runToolLoop({
+        provider: settings.provider,
+        apiKey,
+        instructions,
+        history: [],
+        userMessage: taskStepPrompt(task),
+        tools: [],
+        dispatch: async () => "",
+        bindings: { endpoint: (fallback) => providerEndpoint(bindings, fallback) },
+      });
+    },
+  };
+}
+
+function launchTask(
+  bindings: Pick<WorkerBindings, "DB"> & Partial<WorkerBindings>,
+  userId: string,
+  secret: string,
+  taskId: string,
+): void {
+  waitUntil(
+    runJobLoop(taskId, jobHooksFor(bindings, userId, secret)).then(
+      () => undefined,
+      () => undefined,
+    ),
+  );
+}
+
+export async function tickLocalWorkspaceJobs(
+  bindings: Pick<WorkerBindings, "DB"> & Partial<WorkerBindings>,
+): Promise<void> {
+  const database = bindings.DB;
+  const secret = encryptionSecret(bindings);
+  if (!secret) return;
+  const now = Date.now();
+  const tasks = await queryAll<TaskRow>(
+    database,
+    "SELECT * FROM local_workspace_tasks WHERE status IN ('queued', 'running')",
+  );
+  for (const row of tasks) {
+    const status = isTaskStatus(row.status) ? row.status : null;
+    if (!status || !isStaleJob({ status, updatedAt: row.updated_at }, now)) continue;
+    await runJobLoop(row.id, jobHooksFor(bindings, row.user_id, secret));
+  }
+  const due = await queryAll<ScheduleRow>(
+    database,
+    "SELECT * FROM local_workspace_schedules WHERE paused = 0 AND next_run_at <= ?",
+    now,
+  );
+  for (const schedule of due) {
+    const next = nextDailyRun(now + 1000, schedule.hour, schedule.minute, schedule.timezone);
+    await queryRun(
+      database,
+      "UPDATE local_workspace_schedules SET last_run_at = ?, next_run_at = ?, updated_at = ? WHERE id = ?",
+      now,
+      next,
+      now,
+      schedule.id,
+    );
+    const agentId = schedule.agent_id;
+    if (!agentId && !schedule.group_id) continue;
+    let conversationAgentId: string | null = agentId;
+    if (schedule.group_id) {
+      const members = await groupMemberIds(database, schedule.group_id);
+      conversationAgentId = conversationAgentId ?? members[0] ?? null;
+    }
+    if (!conversationAgentId) continue;
+    const conversation = await findOrCreateConversation(database, schedule.user_id, {
+      agentId: conversationAgentId,
+      groupId: schedule.group_id,
+    });
+    const task = await insertTask(database, schedule.user_id, {
+      title: schedule.name,
+      prompt: schedule.prompt,
+      agentId: conversationAgentId,
+      conversationId: conversation.id,
+    });
+    await runJobLoop(task.id, jobHooksFor(bindings, schedule.user_id, secret));
+  }
+}
+
+async function attachmentContext(
+  database: D1Database,
+  bindings: WorkerBindings,
+  userId: string,
+  fileIds: string[],
+): Promise<string> {
+  if (fileIds.length === 0) return "";
+  const root = libraryRoot(dataDirectory(bindings));
+  const chunks: string[] = [];
+  for (const fileId of fileIds) {
+    const row = await visibleFile(database, userId, fileId);
+    if (!row) continue;
+    if (!isTextMime(row.mime)) {
+      chunks.push(`[Library file ${row.name} (${row.mime}, ${row.size} bytes)]`);
+      continue;
+    }
+    const bytes = await readLibraryBytes(root, row.storage_key);
+    chunks.push(`[Library file ${row.folder ? `${row.folder}/` : ""}${row.name}]\n${bytesToText(bytes)}`);
+  }
+  return chunks.join("\n\n");
+}
+
+function stringIdList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => isString(item) && item.trim() !== "").map((item) => item.trim());
 }
 
 export const handleLocalWorkspace: (
@@ -409,19 +1125,28 @@ export const handleLocalWorkspace: (
   const database = bindings.DB;
   const secret = encryptionSecret(bindings);
   if (!secret) return failure(503, "workspace_unavailable", "This server is missing a key-encryption secret.");
+  const isAdmin = yield* Effect.tryPromise(() => ensureAdmin(database, bindings, userId));
+  const pendingTasks: TaskRow[] = [];
+  const scheduleTask = (task: TaskRow) => {
+    pendingTasks.push(task);
+  };
+  const launchPending = () => {
+    for (const task of pendingTasks) launchTask(bindings, userId, secret, task.id);
+  };
 
   if (path === "v1/local/settings" && request.method === "GET") {
     const row = yield* Effect.tryPromise(() => loadSettings(database, userId));
     return json({
-      provider: row && isProvider(row.provider) ? row.provider : null,
+      provider: row && isLocalProvider(row.provider) ? row.provider : null,
       keyPresent: Boolean(row),
       keyLast4: row?.key_last4 ?? null,
+      isAdmin,
     });
   }
 
   if (path === "v1/local/settings" && request.method === "PUT") {
     const body = yield* readJsonObject(request);
-    if (!isProvider(body.provider)) return failure(400, "invalid_provider", "Choose Anthropic, Gemini or OpenAI.");
+    if (!isLocalProvider(body.provider)) return failure(400, "invalid_provider", "Choose Anthropic, Gemini or OpenAI.");
     const apiKey = trimKey(body.apiKey);
     const existing = yield* Effect.tryPromise(() => loadSettings(database, userId));
     if (!apiKey && !existing) return failure(400, "invalid_key", "Enter an API key.");
@@ -447,7 +1172,7 @@ export const handleLocalWorkspace: (
           now,
         ),
       );
-      return json({ provider: body.provider, keyPresent: true, keyLast4: last4(apiKey) });
+      return json({ provider: body.provider, keyPresent: true, keyLast4: last4(apiKey), isAdmin });
     }
     yield* Effect.tryPromise(() =>
       queryRun(
@@ -458,49 +1183,25 @@ export const handleLocalWorkspace: (
         userId,
       ),
     );
-    return json({ provider: body.provider, keyPresent: true, keyLast4: existing?.key_last4 ?? null });
+    return json({ provider: body.provider, keyPresent: true, keyLast4: existing?.key_last4 ?? null, isAdmin });
   }
 
   if (path === "v1/local/agents" && request.method === "GET") {
-    const rows = yield* Effect.tryPromise(() =>
-      queryAll<AgentRow>(
-        database,
-        "SELECT id, name, avatar, instructions, created_at, updated_at FROM local_workspace_agents WHERE user_id = ? ORDER BY updated_at DESC",
-        userId,
-      ),
-    );
-    return json({ agents: rows.map(publicAgent) });
+    const rows = yield* Effect.tryPromise(() => listVisibleAgents(database, userId));
+    return json({ agents: rows.map(publicAgent), isAdmin });
   }
 
   if (path === "v1/local/agents" && request.method === "POST") {
     const body = yield* readJsonObject(request);
     const name = trimName(body.name);
-    const avatar = isAvatar(body.avatar) ? body.avatar : DEFAULT_AVATAR;
+    const avatar = isAvatarLook(body.avatar) ? body.avatar : DEFAULT_AVATAR;
     const instructions = trimInstructions(body.instructions);
     if (!name) return failure(400, "invalid_name", "Enter a name for the agent.");
     if (instructions === null) return failure(400, "invalid_instructions", "The instructions are too long.");
-    const now = Date.now();
-    const row: AgentRow = {
-      id: crypto.randomUUID(),
-      name,
-      avatar,
-      instructions,
-      created_at: now,
-      updated_at: now,
-    };
-    yield* Effect.tryPromise(() =>
-      queryRun(
-        database,
-        "INSERT INTO local_workspace_agents (id, user_id, name, avatar, instructions, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        row.id,
-        userId,
-        row.name,
-        row.avatar,
-        row.instructions,
-        row.created_at,
-        row.updated_at,
-      ),
-    );
+    const scope = requestedScope(body.scope, isAdmin);
+    if (body.scope === "shared" && !isAdmin)
+      return failure(403, "forbidden", "Only an admin can create a shared agent.");
+    const row = yield* Effect.tryPromise(() => insertAgent(database, userId, { name, avatar, instructions, scope }));
     return json({ agent: publicAgent(row) }, 201);
   }
 
@@ -508,99 +1209,175 @@ export const handleLocalWorkspace: (
   if (agentMatch) {
     const agentId = agentMatch[1];
     if (!agentId) return failure(404, "not_found", "The agent was not found.");
-    const agent = yield* Effect.tryPromise(() => requireOwnedAgent(database, userId, decodeURIComponent(agentId)));
+    const agent = yield* Effect.tryPromise(() => requireVisibleAgent(database, userId, decodeURIComponent(agentId)));
     if (!agent) return failure(404, "not_found", "The agent was not found.");
     if (request.method === "PATCH") {
+      if (!canEditAgent(isAdmin, userId, { userId: agent.user_id, scope: agent.scope })) {
+        return failure(403, "forbidden", "You cannot edit this agent.");
+      }
       const body = yield* readJsonObject(request);
       const name = body.name === undefined ? agent.name : trimName(body.name);
       const avatar = body.avatar === undefined ? agent.avatar : body.avatar;
       const instructions = body.instructions === undefined ? agent.instructions : trimInstructions(body.instructions);
       if (!name) return failure(400, "invalid_name", "Enter a name for the agent.");
-      if (!isAvatar(avatar)) return failure(400, "invalid_avatar", "Choose a valid avatar.");
+      if (!isAvatarLook(avatar)) return failure(400, "invalid_avatar", "Choose a valid avatar.");
       if (instructions === null) return failure(400, "invalid_instructions", "The instructions are too long.");
+      let scope = agent.scope;
+      if (body.scope !== undefined) {
+        if (body.scope === "shared" && !isAdmin)
+          return failure(403, "forbidden", "Only an admin can make an agent shared.");
+        scope = requestedScope(body.scope, isAdmin);
+      }
       const now = Date.now();
       yield* Effect.tryPromise(() =>
         queryRun(
           database,
-          "UPDATE local_workspace_agents SET name = ?, avatar = ?, instructions = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+          "UPDATE local_workspace_agents SET name = ?, avatar = ?, instructions = ?, scope = ?, updated_at = ? WHERE id = ?",
           name,
           avatar,
           instructions,
+          scope,
           now,
           agent.id,
-          userId,
         ),
       );
-      return json({ agent: publicAgent({ ...agent, name, avatar, instructions, updated_at: now }) });
+      return json({ agent: publicAgent({ ...agent, name, avatar, instructions, scope, updated_at: now }) });
+    }
+    if (request.method === "DELETE") {
+      if (!canEditAgent(isAdmin, userId, { userId: agent.user_id, scope: agent.scope })) {
+        return failure(403, "forbidden", "You cannot delete this agent.");
+      }
+      yield* Effect.tryPromise(async () => {
+        const conversations = await queryAll<{ id: string }>(
+          database,
+          "SELECT id FROM local_workspace_conversations WHERE agent_id = ?",
+          agent.id,
+        );
+        for (const conversation of conversations) {
+          await queryRun(database, "DELETE FROM local_workspace_messages WHERE conversation_id = ?", conversation.id);
+        }
+        await queryRun(database, "DELETE FROM local_workspace_conversations WHERE agent_id = ?", agent.id);
+        await queryRun(database, "DELETE FROM local_workspace_group_members WHERE agent_id = ?", agent.id);
+        await queryRun(database, "DELETE FROM local_workspace_mcp_agent_access WHERE agent_id = ?", agent.id);
+        await queryRun(database, "DELETE FROM local_workspace_agents WHERE id = ?", agent.id);
+      });
+      return json({ deleted: true });
+    }
+  }
+
+  if (path === "v1/local/groups" && request.method === "GET") {
+    const rows = yield* Effect.tryPromise(() =>
+      queryAll<GroupRow>(
+        database,
+        "SELECT id, name, created_at, updated_at FROM local_workspace_groups WHERE user_id = ? ORDER BY updated_at DESC",
+        userId,
+      ),
+    );
+    const groups: PublicGroup[] = [];
+    for (const row of rows) {
+      groups.push(publicGroup(row, yield* Effect.tryPromise(() => groupMemberIds(database, row.id))));
+    }
+    return json({ groups });
+  }
+
+  if (path === "v1/local/groups" && request.method === "POST") {
+    const body = yield* readJsonObject(request);
+    const name = trimName(body.name);
+    const agentIds = stringIdList(body.agentIds ?? body.agent_ids);
+    if (!name) return failure(400, "invalid_name", "Enter a name for the group.");
+    if (agentIds.length < 2) return failure(400, "invalid_members", "A group needs at least two agents.");
+    for (const agentId of agentIds) {
+      const agent = yield* Effect.tryPromise(() => requireVisibleAgent(database, userId, agentId));
+      if (!agent) return failure(404, "not_found", "One of the agents was not found.");
+    }
+    const created = yield* Effect.tryPromise(() => insertGroup(database, userId, name, agentIds));
+    return json({ group: publicGroup(created.row, created.agentIds) }, 201);
+  }
+
+  const groupMatch = /^v1\/local\/groups\/([^/]+)$/u.exec(path);
+  if (groupMatch) {
+    const groupId = groupMatch[1];
+    if (!groupId) return failure(404, "not_found", "The group was not found.");
+    const group = yield* Effect.tryPromise(() => requireOwnedGroup(database, userId, decodeURIComponent(groupId)));
+    if (!group) return failure(404, "not_found", "The group was not found.");
+    if (request.method === "GET") {
+      const agentIds = yield* Effect.tryPromise(() => groupMemberIds(database, group.id));
+      return json({ group: publicGroup(group, agentIds) });
     }
     if (request.method === "DELETE") {
       yield* Effect.tryPromise(async () => {
         const conversations = await queryAll<{ id: string }>(
           database,
-          "SELECT id FROM local_workspace_conversations WHERE user_id = ? AND agent_id = ?",
+          "SELECT id FROM local_workspace_conversations WHERE user_id = ? AND group_id = ?",
           userId,
-          agent.id,
+          group.id,
         );
         for (const conversation of conversations) {
           await queryRun(database, "DELETE FROM local_workspace_messages WHERE conversation_id = ?", conversation.id);
         }
         await queryRun(
           database,
-          "DELETE FROM local_workspace_conversations WHERE user_id = ? AND agent_id = ?",
+          "DELETE FROM local_workspace_conversations WHERE user_id = ? AND group_id = ?",
           userId,
-          agent.id,
+          group.id,
         );
-        await queryRun(database, "DELETE FROM local_workspace_agents WHERE id = ? AND user_id = ?", agent.id, userId);
+        await queryRun(database, "DELETE FROM local_workspace_group_members WHERE group_id = ?", group.id);
+        await queryRun(database, "DELETE FROM local_workspace_groups WHERE id = ? AND user_id = ?", group.id, userId);
       });
       return json({ deleted: true });
     }
   }
 
   if (path === "v1/local/conversations" && request.method === "GET") {
-    const agentId = new URL(request.url).searchParams.get("agentId");
-    const rows = yield* Effect.tryPromise(() =>
-      agentId
-        ? queryAll<ConversationRow>(
-            database,
-            "SELECT id, agent_id, title, created_at, updated_at FROM local_workspace_conversations WHERE user_id = ? AND agent_id = ? ORDER BY updated_at DESC",
-            userId,
-            agentId,
-          )
-        : queryAll<ConversationRow>(
-            database,
-            "SELECT id, agent_id, title, created_at, updated_at FROM local_workspace_conversations WHERE user_id = ? ORDER BY updated_at DESC",
-            userId,
-          ),
-    );
+    const url = new URL(request.url);
+    const agentId = url.searchParams.get("agentId");
+    const groupId = url.searchParams.get("groupId");
+    const rows = yield* Effect.tryPromise(() => {
+      if (groupId) {
+        return queryAll<ConversationRow>(
+          database,
+          `SELECT ${CONVERSATION_COLUMNS} FROM local_workspace_conversations WHERE user_id = ? AND group_id = ? ORDER BY updated_at DESC`,
+          userId,
+          groupId,
+        );
+      }
+      if (agentId) {
+        return queryAll<ConversationRow>(
+          database,
+          `SELECT ${CONVERSATION_COLUMNS} FROM local_workspace_conversations WHERE user_id = ? AND agent_id = ? AND group_id IS NULL ORDER BY updated_at DESC`,
+          userId,
+          agentId,
+        );
+      }
+      return queryAll<ConversationRow>(
+        database,
+        `SELECT ${CONVERSATION_COLUMNS} FROM local_workspace_conversations WHERE user_id = ? ORDER BY updated_at DESC`,
+        userId,
+      );
+    });
     return json({ conversations: rows.map(publicConversation) });
   }
 
   if (path === "v1/local/conversations" && request.method === "POST") {
     const body = yield* readJsonObject(request);
+    if (isString(body.groupId) && body.groupId.trim()) {
+      const requestedGroupId = body.groupId.trim();
+      const group = yield* Effect.tryPromise(() => requireOwnedGroup(database, userId, requestedGroupId));
+      if (!group) return failure(404, "not_found", "The group was not found.");
+      const members = yield* Effect.tryPromise(() => loadGroupMembers(database, userId, group.id));
+      if (members.length < 2) return failure(400, "invalid_members", "A group needs at least two agents.");
+      const first = members[0];
+      if (!first) return failure(400, "invalid_members", "A group needs at least two agents.");
+      const row = yield* Effect.tryPromise(() =>
+        insertConversation(database, userId, { agentId: first.id, groupId: group.id }),
+      );
+      return json({ conversation: publicConversation(row) }, 201);
+    }
     const requestedAgentId = body.agentId;
     if (!isString(requestedAgentId)) return failure(400, "invalid_agent", "Choose an agent.");
-    const agent = yield* Effect.tryPromise(() => requireOwnedAgent(database, userId, requestedAgentId));
+    const agent = yield* Effect.tryPromise(() => requireVisibleAgent(database, userId, requestedAgentId));
     if (!agent) return failure(404, "not_found", "The agent was not found.");
-    const now = Date.now();
-    const row: ConversationRow = {
-      id: crypto.randomUUID(),
-      agent_id: agent.id,
-      title: "New chat",
-      created_at: now,
-      updated_at: now,
-    };
-    yield* Effect.tryPromise(() =>
-      queryRun(
-        database,
-        "INSERT INTO local_workspace_conversations (id, user_id, agent_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-        row.id,
-        userId,
-        row.agent_id,
-        row.title,
-        row.created_at,
-        row.updated_at,
-      ),
-    );
+    const row = yield* Effect.tryPromise(() => insertConversation(database, userId, { agentId: agent.id }));
     return json({ conversation: publicConversation(row) }, 201);
   }
 
@@ -618,11 +1395,9 @@ export const handleLocalWorkspace: (
     }
     const content = body.content.trim();
     const settings = yield* Effect.tryPromise(() => loadSettings(database, userId));
-    if (!settings || !isProvider(settings.provider)) {
+    if (!settings || !isLocalProvider(settings.provider)) {
       return failure(400, "missing_key", "Add an API key in Settings before you chat.");
     }
-    const agent = yield* Effect.tryPromise(() => requireOwnedAgent(database, userId, conversation.agent_id));
-    if (!agent) return failure(404, "not_found", "The agent was not found.");
     const opened = yield* Effect.result(
       Effect.tryPromise(() => decryptApiKey(secret, settings.key_ciphertext, settings.key_iv)),
     );
@@ -630,10 +1405,29 @@ export const handleLocalWorkspace: (
       return failure(500, "key_unreadable", "The saved API key could not be read. Enter the key again in Settings.");
     }
     const apiKey = opened.success;
+    const members = conversation.group_id
+      ? yield* Effect.tryPromise(() => loadGroupMembers(database, userId, conversation.group_id ?? ""))
+      : [];
+    const single = conversation.group_id
+      ? null
+      : yield* Effect.tryPromise(() => requireVisibleAgent(database, userId, conversation.agent_id));
+    if (!conversation.group_id && !single) return failure(404, "not_found", "The agent was not found.");
+    const replyAgents = conversation.group_id
+      ? agentsForReply(content, members, conversation.turn_agent_id)
+          .map((id) => members.find((agent) => agent.id === id))
+          .filter((agent): agent is AgentRow => Boolean(agent))
+      : single
+        ? [single]
+        : [];
+    if (replyAgents.length === 0) return failure(400, "invalid_members", "No agent in this room can reply.");
+    const fileIds = stringIdList(body.fileIds ?? body.file_ids);
+    const filesNote = yield* Effect.tryPromise(() => attachmentContext(database, bindings, userId, fileIds));
+    const storedContent = fileIds.length > 0 ? `${content}\n\nAttached: ${fileIds.length} file(s).` : content;
+    const modelMessage = filesNote ? `${content}\n\n${filesNote}` : content;
     const history = yield* Effect.tryPromise(() =>
       queryAll<MessageRow>(
         database,
-        "SELECT id, role, content, created_at FROM local_workspace_messages WHERE conversation_id = ? ORDER BY created_at ASC",
+        `SELECT ${MESSAGE_COLUMNS} FROM local_workspace_messages WHERE conversation_id = ? ORDER BY created_at ASC`,
         conversation.id,
       ),
     );
@@ -641,81 +1435,113 @@ export const handleLocalWorkspace: (
     const userMessage: MessageRow = {
       id: crypto.randomUUID(),
       role: "user",
-      content,
+      content: storedContent,
+      agent_id: null,
       created_at: now,
     };
-    yield* Effect.tryPromise(() =>
-      queryRun(
-        database,
-        "INSERT INTO local_workspace_messages (id, conversation_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)",
-        userMessage.id,
-        conversation.id,
-        userMessage.role,
-        userMessage.content,
-        userMessage.created_at,
-      ),
-    );
+    yield* Effect.tryPromise(() => insertMessage(database, conversation.id, userMessage));
+    const effects = emptyEffects("");
+    const replies: MessageRow[] = [];
     const provider = settings.provider;
-    if (!isProvider(provider)) {
-      return failure(400, "missing_key", "Add an API key in Settings before you chat.");
+    if (!isLocalProvider(provider)) return failure(400, "missing_key", "Add an API key in Settings before you chat.");
+    for (const agent of replyAgents) {
+      const mcp = yield* Effect.tryPromise(() => mcpToolsForAgent(database, userId, agent.id));
+      const tools: ToolDefinition[] = [...WORKSPACE_TOOLS, ...mcp.tools];
+      const ctx = createToolContext({
+        database,
+        bindings,
+        userId,
+        isAdmin,
+        conversationId: conversation.id,
+        currentAgentId: agent.id,
+        askDepth: 0,
+        provider,
+        apiKey,
+        scheduleTask,
+      });
+      ctx.callMcpTool = mcp.call;
+      const instructions = yield* Effect.tryPromise(() => buildInstructions(database, userId, agent));
+      const historyItems = history.concat(replies).map((row) => ({
+        role: row.role,
+        content: row.content,
+        agentName: row.agent_id
+          ? replyAgents.concat(members).find((item) => item.id === row.agent_id)?.name
+          : undefined,
+      }));
+      const completion = yield* Effect.result(
+        Effect.tryPromise(() =>
+          runToolLoop({
+            provider,
+            apiKey,
+            instructions,
+            history: historyItems,
+            userMessage: modelMessage,
+            tools,
+            dispatch: async (call) => {
+              const result = await dispatchWorkspaceTool(call, ctx);
+              Object.assign(effects, mergeEffects(effects, result));
+              return result.text;
+            },
+            bindings: { endpoint: (fallback) => providerEndpoint(bindings, fallback) },
+          }),
+        ),
+      );
+      if (Result.isFailure(completion)) {
+        const error = completion.failure;
+        const status = error instanceof ProviderError ? error.status : 502;
+        const message =
+          error instanceof Error && error.message ? error.message : "The provider could not complete this request.";
+        return failure(status >= 400 && status < 600 ? status : 502, "provider_error", message);
+      }
+      const reply: MessageRow = {
+        id: crypto.randomUUID(),
+        role: "assistant",
+        content: completion.success,
+        agent_id: agent.id,
+        created_at: Date.now(),
+      };
+      yield* Effect.tryPromise(() => insertMessage(database, conversation.id, reply));
+      replies.push(reply);
     }
-    const completion = yield* Effect.result(
-      Effect.tryPromise(() =>
-        completeChat({
-          provider,
-          apiKey,
-          instructions: agent.instructions,
-          history,
-          userMessage: content,
-          bindings,
-        }),
-      ),
-    );
-    if (Result.isFailure(completion)) {
-      const error = completion.failure;
-      const status = error instanceof ProviderError ? error.status : 502;
-      const message =
-        error instanceof Error && error.message ? error.message : "The provider could not complete this request.";
-      return failure(status >= 400 && status < 600 ? status : 502, "provider_error", message);
-    }
-    const replyText = completion.success;
-    const reply: MessageRow = {
-      id: crypto.randomUUID(),
-      role: "assistant",
-      content: replyText,
-      created_at: Date.now(),
-    };
+    const lastReply = replies[replies.length - 1];
+    if (!lastReply) return failure(502, "provider_error", "The provider could not complete this request.");
     const title = conversation.title === "New chat" ? titleFrom(content) : conversation.title;
+    const turnAgentId = lastReply.agent_id;
     yield* Effect.tryPromise(async () => {
       await queryRun(
         database,
-        "INSERT INTO local_workspace_messages (id, conversation_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)",
-        reply.id,
-        conversation.id,
-        reply.role,
-        reply.content,
-        reply.created_at,
-      );
-      await queryRun(
-        database,
-        "UPDATE local_workspace_conversations SET title = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+        "UPDATE local_workspace_conversations SET title = ?, turn_agent_id = ?, updated_at = ? WHERE id = ? AND user_id = ?",
         title,
-        reply.created_at,
+        turnAgentId,
+        lastReply.created_at,
         conversation.id,
         userId,
       );
-      await queryRun(
-        database,
-        "UPDATE local_workspace_agents SET updated_at = ? WHERE id = ? AND user_id = ?",
-        reply.created_at,
-        conversation.agent_id,
-        userId,
-      );
+      if (!conversation.group_id) {
+        await queryRun(
+          database,
+          "UPDATE local_workspace_agents SET updated_at = ? WHERE id = ?",
+          lastReply.created_at,
+          conversation.agent_id,
+        );
+      }
     });
+    launchPending();
     return json({
       message: publicMessage(userMessage),
-      reply: publicMessage(reply),
-      conversation: publicConversation({ ...conversation, title, updated_at: reply.created_at }),
+      reply: publicMessage(lastReply),
+      replies: replies.map(publicMessage),
+      conversation: publicConversation({
+        ...conversation,
+        title,
+        turn_agent_id: turnAgentId,
+        updated_at: lastReply.created_at,
+      }),
+      agents: effects.agents,
+      groups: effects.groups,
+      tasks: effects.tasks,
+      files: effects.files,
+      schedules: effects.schedules,
     });
   }
 
@@ -731,7 +1557,7 @@ export const handleLocalWorkspace: (
       const messages = yield* Effect.tryPromise(() =>
         queryAll<MessageRow>(
           database,
-          "SELECT id, role, content, created_at FROM local_workspace_messages WHERE conversation_id = ? ORDER BY created_at ASC",
+          `SELECT ${MESSAGE_COLUMNS} FROM local_workspace_messages WHERE conversation_id = ? ORDER BY created_at ASC`,
           conversation.id,
         ),
       );
@@ -747,6 +1573,440 @@ export const handleLocalWorkspace: (
           userId,
         );
       });
+      return json({ deleted: true });
+    }
+  }
+
+  if (path === "v1/local/tasks" && request.method === "GET") {
+    const rows = yield* Effect.tryPromise(() =>
+      queryAll<TaskRow>(
+        database,
+        "SELECT * FROM local_workspace_tasks WHERE user_id = ? ORDER BY updated_at DESC",
+        userId,
+      ),
+    );
+    return json({ tasks: rows.map(publicTask) });
+  }
+
+  if (path === "v1/local/tasks" && request.method === "POST") {
+    const body = yield* readJsonObject(request);
+    const prompt = isString(body.prompt) ? body.prompt.trim() : "";
+    if (!prompt || prompt.length > MESSAGE_MAX) return failure(400, "invalid_prompt", "Enter a prompt for the task.");
+    const agentId = isString(body.agentId) ? body.agentId : null;
+    if (!agentId) return failure(400, "invalid_agent", "Choose an agent.");
+    const agent = yield* Effect.tryPromise(() => requireVisibleAgent(database, userId, agentId));
+    if (!agent) return failure(404, "not_found", "The agent was not found.");
+    const conversationId = isString(body.conversationId) ? body.conversationId : undefined;
+    const row = yield* Effect.tryPromise(() =>
+      insertTask(database, userId, {
+        title: trimName(body.title) ?? titleFrom(prompt),
+        prompt,
+        agentId,
+        conversationId,
+      }),
+    );
+    launchTask(bindings, userId, secret, row.id);
+    return json({ task: publicTask(row) }, 201);
+  }
+
+  const cancelMatch = /^v1\/local\/tasks\/([^/]+)\/cancel$/u.exec(path);
+  if (cancelMatch && request.method === "POST") {
+    const taskId = cancelMatch[1];
+    if (!taskId) return failure(404, "not_found", "The task was not found.");
+    const row = yield* Effect.tryPromise(() => loadTask(database, decodeURIComponent(taskId), userId));
+    if (!row) return failure(404, "not_found", "The task was not found.");
+    if (row.status === "completed" || row.status === "failed" || row.status === "cancelled") {
+      return json({ task: publicTask(row) });
+    }
+    const now = Date.now();
+    yield* Effect.tryPromise(() =>
+      queryRun(
+        database,
+        "UPDATE local_workspace_tasks SET status = 'cancelled', updated_at = ? WHERE id = ? AND user_id = ?",
+        now,
+        row.id,
+        userId,
+      ),
+    );
+    return json({ task: publicTask({ ...row, status: "cancelled", updated_at: now }) });
+  }
+
+  if (path === "v1/local/mcp" && request.method === "GET") {
+    const rows = yield* Effect.tryPromise(() =>
+      queryAll<McpRow>(
+        database,
+        "SELECT id, name, url, transport, auth_header, auth_ciphertext, auth_iv, auth_present, tools_json, created_at, updated_at FROM local_workspace_mcp_servers WHERE user_id = ? ORDER BY updated_at DESC",
+        userId,
+      ),
+    );
+    const servers = [];
+    for (const row of rows) {
+      const access = yield* Effect.tryPromise(() =>
+        queryAll<{ agent_id: string }>(
+          database,
+          "SELECT agent_id FROM local_workspace_mcp_agent_access WHERE server_id = ?",
+          row.id,
+        ),
+      );
+      servers.push(
+        publicMcp(
+          row,
+          access.map((item) => item.agent_id),
+        ),
+      );
+    }
+    return json({ servers });
+  }
+
+  if (path === "v1/local/mcp" && request.method === "POST") {
+    const body = yield* readJsonObject(request);
+    const name = trimName(body.name);
+    if (!name) return failure(400, "invalid_name", "Enter a name for the connector.");
+    if (!isMcpTransport(body.transport)) return failure(400, "invalid_transport", "Choose Streamable HTTP or SSE.");
+    const transport = body.transport;
+    let url: string;
+    try {
+      url = assertRemoteHttpUrl(body.url);
+    } catch (error) {
+      return failure(400, "invalid_url", error instanceof Error ? error.message : "Enter a valid HTTP URL.");
+    }
+    const authHeader = isString(body.authHeader) && body.authHeader.trim() ? body.authHeader.trim() : "Authorization";
+    const authToken =
+      isString(body.authToken) && body.authToken.trim() ? normalizeAuthValue(body.authToken.trim()) : undefined;
+    const listed = yield* Effect.result(
+      Effect.tryPromise(() => listMcpTools({ url, transport, headerName: authHeader, authValue: authToken })),
+    );
+    if (Result.isFailure(listed)) {
+      const message = listed.failure instanceof Error ? listed.failure.message : "The MCP server could not be reached.";
+      return failure(502, "mcp_error", message);
+    }
+    const now = Date.now();
+    const sealed = authToken ? yield* Effect.tryPromise(() => encryptMcpAuth(secret, authToken)) : null;
+    const row: McpRow = {
+      id: crypto.randomUUID(),
+      name,
+      url,
+      transport: body.transport,
+      auth_header: authToken ? authHeader : null,
+      auth_ciphertext: sealed?.ciphertext ?? null,
+      auth_iv: sealed?.iv ?? null,
+      auth_present: sealed ? 1 : 0,
+      tools_json: JSON.stringify(listed.success),
+      created_at: now,
+      updated_at: now,
+    };
+    yield* Effect.tryPromise(() =>
+      queryRun(
+        database,
+        "INSERT INTO local_workspace_mcp_servers (id, user_id, name, url, transport, auth_header, auth_ciphertext, auth_iv, auth_present, tools_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        row.id,
+        userId,
+        row.name,
+        row.url,
+        row.transport,
+        row.auth_header,
+        row.auth_ciphertext,
+        row.auth_iv,
+        row.auth_present,
+        row.tools_json,
+        row.created_at,
+        row.updated_at,
+      ),
+    );
+    const agentIds = stringIdList(body.agentIds);
+    for (const agentId of agentIds) {
+      const agent = yield* Effect.tryPromise(() => requireVisibleAgent(database, userId, agentId));
+      if (!agent) continue;
+      yield* Effect.tryPromise(() =>
+        queryRun(
+          database,
+          "INSERT OR IGNORE INTO local_workspace_mcp_agent_access (server_id, agent_id) VALUES (?, ?)",
+          row.id,
+          agent.id,
+        ),
+      );
+    }
+    return json({ server: publicMcp(row, agentIds) }, 201);
+  }
+
+  const mcpAccessMatch = /^v1\/local\/mcp\/([^/]+)\/agents$/u.exec(path);
+  if (mcpAccessMatch && request.method === "PUT") {
+    const serverId = mcpAccessMatch[1];
+    if (!serverId) return failure(404, "not_found", "The connector was not found.");
+    const row = yield* Effect.tryPromise(() =>
+      queryFirst<McpRow>(
+        database,
+        "SELECT id, name, url, transport, auth_header, auth_ciphertext, auth_iv, auth_present, tools_json, created_at, updated_at FROM local_workspace_mcp_servers WHERE id = ? AND user_id = ?",
+        decodeURIComponent(serverId),
+        userId,
+      ),
+    );
+    if (!row) return failure(404, "not_found", "The connector was not found.");
+    const body = yield* readJsonObject(request);
+    const agentIds = stringIdList(body.agentIds);
+    yield* Effect.tryPromise(() =>
+      queryRun(database, "DELETE FROM local_workspace_mcp_agent_access WHERE server_id = ?", row.id),
+    );
+    for (const agentId of agentIds) {
+      const agent = yield* Effect.tryPromise(() => requireVisibleAgent(database, userId, agentId));
+      if (!agent) continue;
+      yield* Effect.tryPromise(() =>
+        queryRun(
+          database,
+          "INSERT OR IGNORE INTO local_workspace_mcp_agent_access (server_id, agent_id) VALUES (?, ?)",
+          row.id,
+          agent.id,
+        ),
+      );
+    }
+    return json({ server: publicMcp(row, agentIds) });
+  }
+
+  const mcpMatch = /^v1\/local\/mcp\/([^/]+)$/u.exec(path);
+  if (mcpMatch && request.method === "DELETE") {
+    const serverId = mcpMatch[1];
+    if (!serverId) return failure(404, "not_found", "The connector was not found.");
+    yield* Effect.tryPromise(async () => {
+      await queryRun(
+        database,
+        "DELETE FROM local_workspace_mcp_agent_access WHERE server_id = ?",
+        decodeURIComponent(serverId),
+      );
+      await queryRun(
+        database,
+        "DELETE FROM local_workspace_mcp_servers WHERE id = ? AND user_id = ?",
+        decodeURIComponent(serverId),
+        userId,
+      );
+    });
+    return json({ deleted: true });
+  }
+
+  if (path === "v1/local/library" && request.method === "GET") {
+    const rows = yield* Effect.tryPromise(() =>
+      queryAll<FileRow>(
+        database,
+        "SELECT * FROM local_workspace_files WHERE user_id = ? OR scope = 'shared' ORDER BY updated_at DESC",
+        userId,
+      ),
+    );
+    return json({ files: rows.map(publicFile) });
+  }
+
+  if (path === "v1/local/library" && request.method === "POST") {
+    const contentType = request.headers.get("content-type") ?? "";
+    let name: string | null = null;
+    let folder = "";
+    let scope: AgentScope = "personal";
+    let mime = "text/plain";
+    let bytes: Uint8Array | null = null;
+    if (contentType.includes("multipart/form-data")) {
+      const form = yield* Effect.tryPromise(() => request.formData());
+      const file = form.get("file");
+      if (file instanceof File) {
+        name = sanitizeFileName(file.name);
+        mime = file.type || "application/octet-stream";
+        bytes = new Uint8Array(yield* Effect.tryPromise(() => file.arrayBuffer()));
+      }
+      const named = form.get("name");
+      if (isString(named) && named.trim()) name = sanitizeFileName(named);
+      folder = sanitizeFolder(form.get("folder"));
+      const scopeValue = form.get("scope");
+      if (scopeValue === "shared") {
+        if (!isAdmin) return failure(403, "forbidden", "Only an admin can upload a shared file.");
+        scope = "shared";
+      }
+    } else {
+      const body = yield* readJsonObject(request);
+      name = sanitizeFileName(body.name);
+      folder = sanitizeFolder(body.folder);
+      if (body.scope === "shared") {
+        if (!isAdmin) return failure(403, "forbidden", "Only an admin can upload a shared file.");
+        scope = "shared";
+      }
+      if (isString(body.mime) && body.mime.trim()) mime = body.mime.trim();
+      if (!isString(body.content)) return failure(400, "invalid_file", "Choose a file to upload.");
+      bytes = textToBytes(body.content);
+    }
+    if (!name || !bytes) return failure(400, "invalid_file", "Choose a file to upload.");
+    const used = yield* Effect.tryPromise(() => usedLibraryBytes(database, userId, scope));
+    if (quotaExceeded(used, bytes.byteLength))
+      return failure(400, "library_full", "The Library size limit was reached.");
+    const id = crypto.randomUUID();
+    const storageKey = libraryStorageKey(scope, userId, id);
+    yield* Effect.tryPromise(() => writeLibraryBytes(libraryRoot(dataDirectory(bindings)), storageKey, bytes));
+    const now = Date.now();
+    const row: FileRow = {
+      id,
+      user_id: userId,
+      scope,
+      folder,
+      name,
+      mime,
+      size: bytes.byteLength,
+      storage_key: storageKey,
+      created_at: now,
+      updated_at: now,
+    };
+    yield* Effect.tryPromise(() =>
+      queryRun(
+        database,
+        "INSERT INTO local_workspace_files (id, user_id, scope, folder, name, mime, size, storage_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        row.id,
+        row.user_id,
+        row.scope,
+        row.folder,
+        row.name,
+        row.mime,
+        row.size,
+        row.storage_key,
+        row.created_at,
+        row.updated_at,
+      ),
+    );
+    return json({ file: publicFile(row) }, 201);
+  }
+
+  const libraryContentMatch = /^v1\/local\/library\/([^/]+)\/content$/u.exec(path);
+  if (libraryContentMatch && request.method === "GET") {
+    const fileId = libraryContentMatch[1];
+    if (!fileId) return failure(404, "not_found", "The file was not found.");
+    const row = yield* Effect.tryPromise(() => visibleFile(database, userId, decodeURIComponent(fileId)));
+    if (!row) return failure(404, "not_found", "The file was not found.");
+    const bytes = yield* Effect.tryPromise(() =>
+      readLibraryBytes(libraryRoot(dataDirectory(bindings)), row.storage_key),
+    );
+    const copy = new ArrayBuffer(bytes.byteLength);
+    new Uint8Array(copy).set(bytes);
+    return new Response(copy, {
+      headers: {
+        "content-type": row.mime || "application/octet-stream",
+        "content-disposition": `attachment; filename="${row.name.replaceAll('"', "")}"`,
+      },
+    });
+  }
+
+  const libraryMatch = /^v1\/local\/library\/([^/]+)$/u.exec(path);
+  if (libraryMatch && request.method === "DELETE") {
+    const fileId = libraryMatch[1];
+    if (!fileId) return failure(404, "not_found", "The file was not found.");
+    const row = yield* Effect.tryPromise(() => visibleFile(database, userId, decodeURIComponent(fileId)));
+    if (!row) return failure(404, "not_found", "The file was not found.");
+    if (row.scope === "shared" && !isAdmin) return failure(403, "forbidden", "Only an admin can delete a shared file.");
+    if (row.scope !== "shared" && row.user_id !== userId)
+      return failure(403, "forbidden", "You cannot delete this file.");
+    yield* Effect.tryPromise(async () => {
+      await deleteLibraryBytes(libraryRoot(dataDirectory(bindings)), row.storage_key);
+      await queryRun(database, "DELETE FROM local_workspace_files WHERE id = ?", row.id);
+    });
+    return json({ deleted: true });
+  }
+
+  if (path === "v1/local/schedules" && request.method === "GET") {
+    const rows = yield* Effect.tryPromise(() =>
+      queryAll<ScheduleRow>(
+        database,
+        "SELECT * FROM local_workspace_schedules WHERE user_id = ? ORDER BY next_run_at ASC",
+        userId,
+      ),
+    );
+    return json({ schedules: rows.map(publicSchedule) });
+  }
+
+  if (path === "v1/local/schedules" && request.method === "POST") {
+    const body = yield* readJsonObject(request);
+    const prompt = isString(body.prompt) ? body.prompt.trim() : "";
+    if (!prompt) return failure(400, "invalid_prompt", "Enter a prompt for the schedule.");
+    const hour = body.hour;
+    const minute = body.minute === undefined ? 0 : body.minute;
+    if (!isValidHour(hour) || !isValidMinute(minute)) return failure(400, "invalid_time", "Enter a valid time.");
+    const timezone =
+      isString(body.timezone) && isValidTimeZone(body.timezone) ? body.timezone : DEFAULT_SCHEDULE_TIMEZONE;
+    const agentId = isString(body.agentId) ? body.agentId : undefined;
+    const groupId = isString(body.groupId) ? body.groupId : undefined;
+    if (agentId) {
+      const agent = yield* Effect.tryPromise(() => requireVisibleAgent(database, userId, agentId));
+      if (!agent) return failure(404, "not_found", "The agent was not found.");
+    }
+    if (groupId) {
+      const group = yield* Effect.tryPromise(() => requireOwnedGroup(database, userId, groupId));
+      if (!group) return failure(404, "not_found", "The group was not found.");
+    }
+    if (!agentId && !groupId) return failure(400, "invalid_target", "Choose an agent or a group.");
+    const now = Date.now();
+    const row: ScheduleRow = {
+      id: crypto.randomUUID(),
+      user_id: userId,
+      name: trimName(body.name) ?? titleFrom(prompt),
+      prompt,
+      agent_id: agentId ?? null,
+      group_id: groupId ?? null,
+      hour,
+      minute,
+      timezone,
+      paused: 0,
+      last_run_at: null,
+      next_run_at: nextDailyRun(now, hour, minute, timezone),
+      created_at: now,
+      updated_at: now,
+    };
+    yield* Effect.tryPromise(() =>
+      queryRun(
+        database,
+        "INSERT INTO local_workspace_schedules (id, user_id, name, prompt, agent_id, group_id, hour, minute, timezone, paused, last_run_at, next_run_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        row.id,
+        row.user_id,
+        row.name,
+        row.prompt,
+        row.agent_id,
+        row.group_id,
+        row.hour,
+        row.minute,
+        row.timezone,
+        row.paused,
+        row.last_run_at,
+        row.next_run_at,
+        row.created_at,
+        row.updated_at,
+      ),
+    );
+    return json({ schedule: publicSchedule(row) }, 201);
+  }
+
+  const scheduleMatch = /^v1\/local\/schedules\/([^/]+)$/u.exec(path);
+  if (scheduleMatch) {
+    const scheduleId = scheduleMatch[1];
+    if (!scheduleId) return failure(404, "not_found", "The schedule was not found.");
+    const row = yield* Effect.tryPromise(() =>
+      queryFirst<ScheduleRow>(
+        database,
+        "SELECT * FROM local_workspace_schedules WHERE id = ? AND user_id = ?",
+        decodeURIComponent(scheduleId),
+        userId,
+      ),
+    );
+    if (!row) return failure(404, "not_found", "The schedule was not found.");
+    if (request.method === "PATCH") {
+      const body = yield* readJsonObject(request);
+      const paused =
+        body.paused === true || body.paused === 1 ? 1 : body.paused === false || body.paused === 0 ? 0 : row.paused;
+      const now = Date.now();
+      yield* Effect.tryPromise(() =>
+        queryRun(
+          database,
+          "UPDATE local_workspace_schedules SET paused = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+          paused,
+          now,
+          row.id,
+          userId,
+        ),
+      );
+      return json({ schedule: publicSchedule({ ...row, paused, updated_at: now }) });
+    }
+    if (request.method === "DELETE") {
+      yield* Effect.tryPromise(() =>
+        queryRun(database, "DELETE FROM local_workspace_schedules WHERE id = ? AND user_id = ?", row.id, userId),
+      );
       return json({ deleted: true });
     }
   }

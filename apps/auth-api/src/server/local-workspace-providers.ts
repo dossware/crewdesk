@@ -1,0 +1,370 @@
+import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { recordFromUnknown, type ToolCall, type ToolDefinition } from "./local-workspace-tools";
+
+export const LOCAL_PROVIDERS = ["anthropic", "openai", "gemini"] as const;
+export type LocalProvider = (typeof LOCAL_PROVIDERS)[number];
+
+export function isLocalProvider(value: unknown): value is LocalProvider {
+  return typeof value === "string" && LOCAL_PROVIDERS.some((item) => item === value);
+}
+
+export const PROVIDER_MODELS: Record<LocalProvider, string> = {
+  anthropic: "claude-sonnet-4-5",
+  openai: "gpt-4.1-mini",
+  gemini: "gemini-2.0-flash",
+};
+
+export const PROVIDER_TIMEOUT_MS = 60_000;
+export const TOOL_ROUND_CAP = 8;
+const HISTORY_LIMIT = 40;
+
+export class ProviderError extends Error {
+  readonly code = "provider_error";
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "ProviderError";
+  }
+}
+
+export interface ChatHistoryItem {
+  role: string;
+  content: string;
+  agentName?: string;
+}
+
+export interface ProviderBindings {
+  endpoint(fallback: string): string;
+  fetchImpl?: (input: string | URL, init?: RequestInit) => Promise<Response>;
+}
+
+export async function runToolLoop(options: {
+  provider: LocalProvider;
+  apiKey: string;
+  instructions: string;
+  history: ChatHistoryItem[];
+  userMessage: string;
+  tools: ToolDefinition[];
+  dispatch: (call: ToolCall) => Promise<string>;
+  bindings: ProviderBindings;
+  timeoutMs?: number;
+  maxRounds?: number;
+}): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? PROVIDER_TIMEOUT_MS);
+  const events: ProviderEvent[] = [...historyTurns(options.history), { kind: "user", content: options.userMessage }];
+  try {
+    const rounds = options.maxRounds ?? TOOL_ROUND_CAP;
+    let lastText = "";
+    for (let round = 0; round < rounds; round += 1) {
+      const turn = await completeProviderTurn({
+        provider: options.provider,
+        apiKey: options.apiKey,
+        instructions: options.instructions,
+        events,
+        tools: options.tools,
+        bindings: options.bindings,
+        signal: controller.signal,
+      });
+      lastText = turn.text;
+      if (turn.toolCalls.length === 0) return turn.text.trim() || lastText;
+      events.push({ kind: "assistant", content: turn.text, toolCalls: turn.toolCalls });
+      for (const call of turn.toolCalls) {
+        const result = await options.dispatch(call);
+        events.push({ kind: "tool", id: call.id, name: call.name, content: result });
+      }
+    }
+    return lastText.trim() || "The tool loop reached its step limit.";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+type ProviderEvent =
+  | { kind: "user"; content: string }
+  | { kind: "assistant"; content: string; toolCalls?: ToolCall[] }
+  | { kind: "tool"; id: string; name: string; content: string };
+
+interface CompletionTurn {
+  text: string;
+  toolCalls: ToolCall[];
+}
+
+async function completeProviderTurn(options: {
+  provider: LocalProvider;
+  apiKey: string;
+  instructions: string;
+  events: ProviderEvent[];
+  tools: ToolDefinition[];
+  bindings: ProviderBindings;
+  signal: AbortSignal;
+}): Promise<CompletionTurn> {
+  if (options.provider === "anthropic") return completeAnthropic(options);
+  if (options.provider === "openai") return completeOpenAi(options);
+  return completeGemini(options);
+}
+
+function historyTurns(history: ChatHistoryItem[]): ProviderEvent[] {
+  const turns: ProviderEvent[] = [];
+  for (const row of history) {
+    if (row.role !== "user" && row.role !== "assistant") continue;
+    if (!row.content.trim()) continue;
+    const content = row.role === "assistant" && row.agentName ? `[${row.agentName}] ${row.content}` : row.content;
+    turns.push({ kind: row.role, content });
+  }
+  return turns.slice(-HISTORY_LIMIT);
+}
+
+async function completeAnthropic(options: {
+  apiKey: string;
+  instructions: string;
+  events: ProviderEvent[];
+  tools: ToolDefinition[];
+  bindings: ProviderBindings;
+  signal: AbortSignal;
+}): Promise<CompletionTurn> {
+  const messages: DynamicRecord[] = [];
+  for (const event of options.events) {
+    if (event.kind === "user") {
+      messages.push({ role: "user", content: event.content });
+      continue;
+    }
+    if (event.kind === "assistant") {
+      const content: DynamicRecord[] = [];
+      if (event.content.trim()) content.push({ type: "text", text: event.content });
+      for (const call of event.toolCalls ?? []) {
+        content.push({ type: "tool_use", id: call.id, name: call.name, input: call.input });
+      }
+      messages.push({ role: "assistant", content });
+      continue;
+    }
+    const last = messages[messages.length - 1];
+    const result = { type: "tool_result", tool_use_id: event.id, content: event.content };
+    if (last && last.role === "user" && Array.isArray(last.content)) last.content.push(result);
+    else messages.push({ role: "user", content: [result] });
+  }
+  const body = {
+    model: PROVIDER_MODELS.anthropic,
+    max_tokens: 2048,
+    system: options.instructions,
+    messages,
+    ...(options.tools.length > 0
+      ? {
+          tools: options.tools.map((tool) => ({
+            name: tool.name,
+            description: tool.description,
+            input_schema: tool.parameters,
+          })),
+        }
+      : {}),
+  };
+  const response = await providerFetch({
+    url: options.bindings.endpoint("https://api.anthropic.com/v1/messages"),
+    headers: {
+      "content-type": "application/json",
+      "x-api-key": options.apiKey,
+      "anthropic-version": "2023-06-01",
+    },
+    body,
+    bindings: options.bindings,
+    signal: options.signal,
+  });
+  const content = isDynamicRecord(response) && Array.isArray(response.content) ? response.content : [];
+  let text = "";
+  const toolCalls: ToolCall[] = [];
+  for (const part of content) {
+    if (!isDynamicRecord(part)) continue;
+    if (part.type === "text" && isString(part.text) && part.text.trim()) text += part.text;
+    if (part.type === "tool_use" && isString(part.id) && isString(part.name)) {
+      toolCalls.push({ id: part.id, name: part.name, input: recordFromUnknown(part.input) });
+    }
+  }
+  if (!text.trim() && toolCalls.length === 0) throw new ProviderError("The provider returned an empty reply.", 502);
+  return { text: text.trim(), toolCalls };
+}
+
+async function completeOpenAi(options: {
+  apiKey: string;
+  instructions: string;
+  events: ProviderEvent[];
+  tools: ToolDefinition[];
+  bindings: ProviderBindings;
+  signal: AbortSignal;
+}): Promise<CompletionTurn> {
+  const messages: DynamicRecord[] = [{ role: "system", content: options.instructions }];
+  for (const event of options.events) {
+    if (event.kind === "user") {
+      messages.push({ role: "user", content: event.content });
+      continue;
+    }
+    if (event.kind === "assistant") {
+      messages.push({
+        role: "assistant",
+        content: event.content || null,
+        ...(event.toolCalls && event.toolCalls.length > 0
+          ? {
+              tool_calls: event.toolCalls.map((call) => ({
+                id: call.id,
+                type: "function",
+                function: { name: call.name, arguments: JSON.stringify(call.input) },
+              })),
+            }
+          : {}),
+      });
+      continue;
+    }
+    messages.push({ role: "tool", tool_call_id: event.id, content: event.content });
+  }
+  const body = {
+    model: PROVIDER_MODELS.openai,
+    messages,
+    ...(options.tools.length > 0
+      ? {
+          tools: options.tools.map((tool) => ({
+            type: "function",
+            function: { name: tool.name, description: tool.description, parameters: tool.parameters },
+          })),
+        }
+      : {}),
+  };
+  const response = await providerFetch({
+    url: options.bindings.endpoint("https://api.openai.com/v1/chat/completions"),
+    headers: { "content-type": "application/json", authorization: `Bearer ${options.apiKey}` },
+    body,
+    bindings: options.bindings,
+    signal: options.signal,
+  });
+  const choices = isDynamicRecord(response) && Array.isArray(response.choices) ? response.choices : [];
+  const first = choices[0];
+  const message = isDynamicRecord(first) && isDynamicRecord(first.message) ? first.message : null;
+  const text = message && isString(message.content) ? message.content.trim() : "";
+  const toolCalls: ToolCall[] = [];
+  const rawCalls = message && Array.isArray(message.tool_calls) ? message.tool_calls : [];
+  for (const raw of rawCalls) {
+    if (!isDynamicRecord(raw) || !isString(raw.id) || !isDynamicRecord(raw.function) || !isString(raw.function.name)) {
+      continue;
+    }
+    toolCalls.push({ id: raw.id, name: raw.function.name, input: recordFromUnknown(raw.function.arguments) });
+  }
+  if (!text && toolCalls.length === 0) throw new ProviderError("The provider returned an empty reply.", 502);
+  return { text, toolCalls };
+}
+
+async function completeGemini(options: {
+  apiKey: string;
+  instructions: string;
+  events: ProviderEvent[];
+  tools: ToolDefinition[];
+  bindings: ProviderBindings;
+  signal: AbortSignal;
+}): Promise<CompletionTurn> {
+  const contents: DynamicRecord[] = [];
+  for (const event of options.events) {
+    if (event.kind === "user") {
+      contents.push({ role: "user", parts: [{ text: event.content }] });
+      continue;
+    }
+    if (event.kind === "assistant") {
+      const parts: DynamicRecord[] = [];
+      if (event.content.trim()) parts.push({ text: event.content });
+      for (const call of event.toolCalls ?? []) {
+        parts.push({ functionCall: { name: call.name, args: call.input } });
+      }
+      contents.push({ role: "model", parts });
+      continue;
+    }
+    contents.push({
+      role: "user",
+      parts: [{ functionResponse: { name: event.name, response: { content: event.content } } }],
+    });
+  }
+  const body = {
+    system_instruction: { parts: [{ text: options.instructions }] },
+    contents,
+    ...(options.tools.length > 0
+      ? {
+          tools: [
+            {
+              functionDeclarations: options.tools.map((tool) => ({
+                name: tool.name,
+                description: tool.description,
+                parameters: tool.parameters,
+              })),
+            },
+          ],
+        }
+      : {}),
+  };
+  const fallback = `https://generativelanguage.googleapis.com/v1beta/models/${PROVIDER_MODELS.gemini}:generateContent`;
+  const response = await providerFetch({
+    url: options.bindings.endpoint(fallback),
+    headers: { "content-type": "application/json", "x-goog-api-key": options.apiKey },
+    body,
+    bindings: options.bindings,
+    signal: options.signal,
+  });
+  const candidates = isDynamicRecord(response) && Array.isArray(response.candidates) ? response.candidates : [];
+  const first = candidates[0];
+  const parts =
+    isDynamicRecord(first) && isDynamicRecord(first.content) && Array.isArray(first.content.parts)
+      ? first.content.parts
+      : [];
+  let text = "";
+  const toolCalls: ToolCall[] = [];
+  let callIndex = 0;
+  for (const part of parts) {
+    if (!isDynamicRecord(part)) continue;
+    if (isString(part.text) && part.text.trim()) text += part.text;
+    if (isDynamicRecord(part.functionCall) && isString(part.functionCall.name)) {
+      callIndex += 1;
+      toolCalls.push({
+        id: `call_${callIndex}`,
+        name: part.functionCall.name,
+        input: recordFromUnknown(part.functionCall.args),
+      });
+    }
+  }
+  if (!text.trim() && toolCalls.length === 0) throw new ProviderError("The provider returned an empty reply.", 502);
+  return { text: text.trim(), toolCalls };
+}
+
+async function providerFetch(options: {
+  url: string;
+  headers: HeadersInit;
+  body: DynamicRecord;
+  bindings: ProviderBindings;
+  signal: AbortSignal;
+}): Promise<DynamicRecord | null> {
+  const fetchImpl = options.bindings.fetchImpl ?? fetch;
+  const response = await fetchImpl(options.url, {
+    method: "POST",
+    headers: options.headers,
+    body: JSON.stringify(options.body),
+    signal: options.signal,
+  }).catch((error: unknown) => {
+    if (error instanceof Error && error.name === "AbortError") {
+      throw new ProviderError("The provider timed out.", 504);
+    }
+    throw new ProviderError("The provider could not be reached.", 502);
+  });
+  const text = await response.text();
+  if (!response.ok) providerFailure(response.status);
+  try {
+    const value = JSON.parse(text);
+    return isDynamicRecord(value) ? value : null;
+  } catch {
+    throw new ProviderError("The provider returned an invalid response.", 502);
+  }
+}
+
+function providerFailure(status: number): never {
+  const message =
+    status === 401 || status === 403
+      ? "The API key was refused. Check the key and provider."
+      : status === 429
+        ? "The provider rate-limited the request. Try again in a moment."
+        : "The provider could not complete this request.";
+  throw new ProviderError(message, status >= 400 && status < 600 ? status : 502);
+}

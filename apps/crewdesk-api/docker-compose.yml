@@ -67,6 +67,10 @@ services:
       EMAIL_SMTP_USERNAME: ${EMAIL_SMTP_USERNAME:-}
       EMAIL_SMTP_PASSWORD: ${EMAIL_SMTP_PASSWORD:-}
       EMAIL_FROM: ${EMAIL_FROM:-}
+      # Optional. That email is always a workspace admin for shared agents and folders.
+      WORKSPACE_OWNER_EMAIL: ${WORKSPACE_OWNER_EMAIL:-}
+      # Optional test-only origin that replaces provider API hosts.
+      WORKSPACE_PROVIDER_BASE_URL: ${WORKSPACE_PROVIDER_BASE_URL:-}
     volumes:
       - crewdesk-web:/data
     ports:

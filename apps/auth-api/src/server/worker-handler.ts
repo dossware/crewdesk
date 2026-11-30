@@ -22,6 +22,7 @@ import { createHostedPoolAlert } from "./hosted-pool-alert";
 import { readHostedPool } from "./hosted-pool-snapshot";
 import type { HostedServerBindings } from "./hosted-server-service";
 import { HostedSiteService } from "./hosted-site-service";
+import { tickLocalWorkspaceJobs } from "./local-workspace";
 import { enforceMarketplaceIngress, MarketplaceRateLimitError } from "./marketplace-request-policy";
 import { mediaGatewayFromBinding } from "./media-gateway";
 import { d1OverloadedRecently, observedD1 } from "./observed-d1";
@@ -186,6 +187,11 @@ export function createWorkerHandler(
         Partial<Pick<WorkerBindings, "SITES" | HostedServerTickBindingKey> & SignalEntryBindings>,
     ) {
       const bindings = { ...workerBindings, DB: observedD1(workerBindings.DB) };
+      try {
+        await tickLocalWorkspaceJobs(bindings);
+      } catch {
+        // Workspace job ticks must not block billing or retention crons.
+      }
       if (controller.cron === SIGNAL_ENTRY_CRON) {
         await Promise.all([
           runSignalEntryCheck(bindings),

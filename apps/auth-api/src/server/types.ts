@@ -65,6 +65,12 @@ export interface WorkerBindings {
   WORKSPACE_KEY_SECRET?: string;
   /** Test-only: origin that replaces provider API hosts. */
   WORKSPACE_PROVIDER_BASE_URL?: string;
+  /** Optional server-owner email; that account is always a workspace admin. */
+  WORKSPACE_OWNER_EMAIL?: string;
+  /** Optional server-owner user id; that account is always a workspace admin. */
+  WORKSPACE_OWNER_USER_ID?: string;
+  /** Persistent data directory for the Library (defaults to /data). */
+  WORKSPACE_DATA_DIR?: string;
   COMPANY_SIGN_IN_SECRET?: string;
   HOSTED_ARCHIVE_KEY_SECRET?: string;
   B2_WORKER_KEY_ID_EU?: string;

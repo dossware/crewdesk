@@ -36,7 +36,8 @@ case $PUBLIC_URL in
   *) echo "[crewdesk-web] PUBLIC_URL must start with http:// or https://" >&2; exit 1 ;;
 esac
 
-mkdir -p "$DATA_DIR/state"
+mkdir -p "$DATA_DIR/state" "$DATA_DIR/library"
+WORKSPACE_DATA_DIR=${WORKSPACE_DATA_DIR:-$DATA_DIR}
 umask 077
 
 # Ticket keys and service secrets: generated on the first start unless they are given.
@@ -70,7 +71,8 @@ for name in PUBLIC_URL AUTH_EXPOSE_DEVELOPMENT_CODE EMAIL_SMTP_HOST EMAIL_SMTP_P
   EMAIL_SMTP_PASSWORD EMAIL_FROM EMAIL_REPLY_TO EMAIL_LICENSE_FROM EMAIL_LICENSE_REPLY_TO \
   REMOTE_TICKET_KEY_ID REMOTE_TICKET_PRIVATE_JWK REMOTE_TICKET_PUBLIC_JWKS REMOTE_SIGNAL_URL \
   REMOTE_AUTH_WEBHOOK_URL REMOTE_AUTH_WEBHOOK_SECRET SKILLS_ADMIN_TOKEN SITE_REPORT_HASH_SECRET \
-  COMPANY_SIGN_IN_SECRET SERVER_CLAIMS_ADMIN_TOKEN WORKSPACE_KEY_SECRET; do
+  COMPANY_SIGN_IN_SECRET SERVER_CLAIMS_ADMIN_TOKEN WORKSPACE_KEY_SECRET \
+  WORKSPACE_PROVIDER_BASE_URL WORKSPACE_OWNER_EMAIL WORKSPACE_OWNER_USER_ID WORKSPACE_DATA_DIR; do
   eval "value=\${$name:-}"
   [ -n "$value" ] || continue
   case $value in *"'"*) echo "[crewdesk-web] $name must not contain a single quote" >&2; exit 1 ;; esac
