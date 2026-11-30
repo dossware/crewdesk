@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { camelCaseKeys, DuplicateCaseError, snakeCaseKeys, toCamelCase, toSnakeCase } from "../src/case";
 import { loadConfig } from "../src/config";
 import { constraintKind, openSqlite } from "../src/db";
 import { MIGRATIONS, migrate, schemaVersion } from "../src/migrations";
@@ -73,5 +74,32 @@ describe("constraintKind", () => {
     expect(constraintKind(Object.assign(new Error("fk"), { errno: "23503" }))).toBe("foreign_key");
     expect(constraintKind(new Error("other"))).toBeNull();
     await db.close();
+  });
+});
+
+describe("case conversion", () => {
+  test("renames keys in nested objects and arrays", () => {
+    expect(toSnakeCase("workspacePath")).toBe("workspace_path");
+    expect(toCamelCase("workspace_path")).toBe("workspacePath");
+    expect(toCamelCase("workspacePath")).toBe("workspacePath");
+    expect(
+      snakeCaseKeys({
+        createdAt: "t",
+        database: { schemaVersion: 1, latencyMs: 0.5 },
+        data: [{ memberAgentIds: ["a"] }],
+      }),
+    ).toEqual({
+      created_at: "t",
+      database: { schema_version: 1, latency_ms: 0.5 },
+      data: [{ member_agent_ids: ["a"] }],
+    });
+    expect(camelCaseKeys({ workspace_path: "/a", reasoningEffort: "high" })).toEqual({
+      workspacePath: "/a",
+      reasoningEffort: "high",
+    });
+  });
+
+  test("rejects the same field in both cases", () => {
+    expect(() => camelCaseKeys({ workspacePath: "/a", workspace_path: "/b" })).toThrow(DuplicateCaseError);
   });
 });

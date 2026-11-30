@@ -26,7 +26,7 @@ for (const backend of BACKENDS) {
       expect(field(reply, "status")).toBe("ok");
       expect(field(reply, "database", "dialect")).toBe(backend);
       expect(field(reply, "database", "reachable")).toBe(true);
-      expect(field(reply, "database", "schemaVersion")).toBe(1);
+      expect(field(reply, "database", "schema_version")).toBe(1);
     });
 
     test("agents: create, read, list, update, archive filter, delete", async () => {
@@ -41,8 +41,8 @@ for (const backend of BACKENDS) {
       const id = text(created, "id");
       expect(id).toMatch(/^[0-9a-f-]{36}$/u);
       expect(field(created, "archived")).toBe(false);
-      expect(field(created, "reasoningEffort")).toBeNull();
-      expect(Date.parse(text(created, "createdAt"))).not.toBeNaN();
+      expect(field(created, "reasoning_effort")).toBeNull();
+      expect(Date.parse(text(created, "created_at"))).not.toBeNaN();
 
       expect(field(await call(h.api, "GET", `${V}/agents/${id}`), "name")).toBe("Ada");
 
@@ -100,7 +100,7 @@ for (const backend of BACKENDS) {
         const suffix: string = cursor ? `&cursor=${cursor}` : "";
         const reply = await call(h.api, "GET", `${V}/agents?provider=opencode&limit=2${suffix}`);
         seen.push(...pluck(reply, "id").map(String));
-        const next = field(reply, "nextCursor");
+        const next = field(reply, "next_cursor");
         cursor = typeof next === "string" ? next : null;
       } while (cursor);
       expect(seen).toEqual(ids);
@@ -207,7 +207,7 @@ for (const backend of BACKENDS) {
       });
       expect(created.status).toBe(201);
       const channelId = text(created, "id");
-      expect(field(created, "memberAgentIds")).toEqual([lead, helper]);
+      expect(field(created, "member_agent_ids")).toEqual([lead, helper]);
       expect(field(created, "revision")).toBe(1);
 
       expect((await call(h.api, "PATCH", `${V}/channels/${channelId}`, { title: "x", revision: 7 })).status).toBe(409);
@@ -229,10 +229,10 @@ for (const backend of BACKENDS) {
       const sequences = posts.map((p) => num(p, "sequence")).sort((x, y) => x - y);
       expect(sequences).toEqual([1, 2, 3, 4, 5, 6]);
 
-      const after = await call(h.api, "GET", `${V}/channels/${channelId}/messages?afterSequence=4`);
+      const after = await call(h.api, "GET", `${V}/channels/${channelId}/messages?after_sequence=4`);
       expect(pluck(after, "sequence")).toEqual([5, 6]);
       const firstPage = await call(h.api, "GET", `${V}/channels/${channelId}/messages?limit=4`);
-      expect(field(firstPage, "nextCursor")).toBe("4");
+      expect(field(firstPage, "next_cursor")).toBe("4");
 
       const task = await call(h.api, "POST", `${V}/channels/${channelId}/tasks`, {
         instruction: "Write the release notes",
@@ -268,7 +268,7 @@ for (const backend of BACKENDS) {
         taskId,
         text: "done",
       });
-      expect(field(reply, "taskId")).toBe(taskId);
+      expect(field(reply, "task_id")).toBe(taskId);
       const listed = await call(h.api, "GET", `${V}/channels/${channelId}/tasks?state=completed`);
       expect(items(listed).length).toBe(1);
 
@@ -282,7 +282,7 @@ for (const backend of BACKENDS) {
       expect(items(await call(h.api, "GET", `${V}/channels?archived=true`)).length).toBe(1);
 
       expect((await call(h.api, "DELETE", `${V}/agents/${helper}`)).status).toBe(204);
-      expect(field(await call(h.api, "GET", `${V}/channels/${channelId}`), "memberAgentIds")).toEqual([lead]);
+      expect(field(await call(h.api, "GET", `${V}/channels/${channelId}`), "member_agent_ids")).toEqual([lead]);
       expect((await call(h.api, "DELETE", `${V}/channels/${channelId}`)).status).toBe(204);
     });
 
@@ -298,9 +298,9 @@ for (const backend of BACKENDS) {
         sha256: "a".repeat(64),
       });
       expect(created.status).toBe(201);
-      expect(field(created, "sizeBytes")).toBe(1234);
+      expect(field(created, "size_bytes")).toBe(1234);
       const id = text(created, "id");
-      const listed = await call(h.api, "GET", `${V}/attachments?ownerKind=agent&ownerId=${owner}`);
+      const listed = await call(h.api, "GET", `${V}/attachments?owner_kind=agent&owner_id=${owner}`);
       expect(pluck(listed, "id")).toEqual([id]);
       expect(
         (
@@ -325,6 +325,34 @@ for (const backend of BACKENDS) {
       ).toBe(400);
       expect((await call(h.api, "DELETE", `${V}/attachments/${id}`)).status).toBe(204);
       expect((await call(h.api, "GET", `${V}/attachments/${id}`)).status).toBe(404);
+    });
+
+    test("JSON is snake_case; camelCase input is still accepted", async () => {
+      const created = await call(h.api, "POST", `${V}/agents`, {
+        name: "Snake",
+        provider: "codex",
+        model: "gpt-5.5",
+        workspace_path: "/home/snake",
+        reasoning_effort: "high",
+      });
+      expect(created.status).toBe(201);
+      expect(field(created, "workspace_path")).toBe("/home/snake");
+      expect(field(created, "reasoning_effort")).toBe("high");
+      expect(field(created, "created_at")).toBeDefined();
+      expect(field(created, "createdAt")).toBeUndefined();
+
+      const stillCamel = await call(h.api, "PATCH", `${V}/agents/${text(created, "id")}`, {
+        workspacePath: "/home/camel",
+      });
+      expect(stillCamel.status).toBe(200);
+      expect(field(stillCamel, "workspace_path")).toBe("/home/camel");
+
+      const both = await call(h.api, "PATCH", `${V}/agents/${text(created, "id")}`, {
+        workspacePath: "/a",
+        workspace_path: "/b",
+      });
+      expect(both.status).toBe(400);
+      expect(field(both, "error", "code")).toBe("validation_failed");
     });
 
     test("stats count rows; unknown routes and methods answer JSON errors", async () => {
@@ -359,10 +387,18 @@ for (const backend of BACKENDS) {
       expect(allowed.status).toBe(200);
       expect(allowed.headers.get("access-control-allow-origin")).toBe("https://app.example");
       expect((await call(h.api, "GET", "/healthz")).status).toBe(200);
-      const spec = await h.api.fetch(new Request("http://api.test/openapi.yaml"));
-      expect(spec.status).toBe(200);
-      expect(await spec.text()).toContain("openapi: 3.1.0");
-      expect((await h.api.fetch(new Request("http://api.test/docs"))).status).toBe(200);
+      const yaml = await h.api.fetch(new Request("http://api.test/openapi.yaml"));
+      expect(yaml.status).toBe(200);
+      expect(await yaml.text()).toContain("openapi: 3.1.0");
+      const jsonSpec = await h.api.fetch(new Request("http://api.test/openapi.json"));
+      expect(jsonSpec.status).toBe(200);
+      expect(jsonSpec.headers.get("content-type")).toContain("application/json");
+      expect(await jsonSpec.text()).toContain('"openapi":"3.1.0"');
+      const docs = await h.api.fetch(new Request("http://api.test/docs"));
+      expect(docs.status).toBe(200);
+      const html = await docs.text();
+      expect(html).toContain("@scalar/api-reference");
+      expect(html).toContain("/openapi.json");
     });
   });
 }

@@ -42,7 +42,7 @@ crewdesk API:
 - PostgreSQL (19 in compose and CI) when `DATABASE_URL` is set, otherwise a local SQLite file. Migrations run on start.
 - `/healthz` with a database check, strict validation, one JSON error shape, optional bearer-token
   auth and CORS.
-- OpenAPI 3.1 spec served with interactive docs at `/docs`.
+- OpenAPI 3.1 spec at `/openapi.json` (and `/openapi.yaml`), served with Scalar docs at `/docs`. JSON field names are snake_case.
 - Read-only import of agents, tasks and channels from a desktop `openbot.db`.
 
 ## Quick start (crewdesk API with Docker)
@@ -137,8 +137,8 @@ docker build -f apps/crewdesk-api/Dockerfile -t crewdesk .
 
 ### 5. API docs
 
-- Interactive docs: `http://127.0.0.1:8787/docs` on a running server; the spec is at `/openapi.yaml`
-  (both without auth).
+- Interactive docs: `http://127.0.0.1:8787/docs` on a running server (Scalar); the spec is at
+  `/openapi.json` and `/openapi.yaml` (all without auth).
 - Spec in the repository: [`apps/crewdesk-api/openapi.yaml`](apps/crewdesk-api/openapi.yaml).
 - Endpoint list and curl examples: [docs/API.md](docs/API.md).
 

@@ -4,6 +4,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { z } from "zod";
+import { camelCaseKeys, DuplicateCaseError, isJsonValue, snakeCaseKeys, toSnakeCase } from "./case";
 import type { DataApiConfig } from "./config";
 import { ApiError } from "./errors";
 import { schemaVersion } from "./migrations";
@@ -29,9 +30,12 @@ interface Route {
 
 const API_VERSION = "v1";
 const OPENAPI_PATH = new URL("../openapi.yaml", import.meta.url);
+const OPENAPI_YAML = readFileSync(OPENAPI_PATH, "utf8");
+const OPENAPI_DOCUMENT = Bun.YAML.parse(OPENAPI_YAML);
 
 function json(body: unknown, status = 200): Response {
-  return new Response(status === 204 ? null : JSON.stringify(body), {
+  const encoded = status === 204 ? null : JSON.stringify(isJsonValue(body) ? snakeCaseKeys(body) : body);
+  return new Response(encoded, {
     status,
     headers: status === 204 ? {} : { "content-type": "application/json; charset=utf-8" },
   });
@@ -48,14 +52,25 @@ function errorResponse(error: ApiError): Response {
 
 function validationError(error: z.ZodError, where: "body" | "query"): ApiError {
   const details = error.issues.map((issue) => ({
-    path: [where, ...issue.path.map(String)].join("."),
+    path: [where, ...issue.path.map((part) => toSnakeCase(String(part)))].join("."),
     message: issue.message,
   }));
   return new ApiError(400, "validation_failed", `the request ${where} is not valid`, details);
 }
 
 function parseWith<T extends z.ZodType>(schema: T, value: unknown, where: "body" | "query"): z.output<T> {
-  const result = schema.safeParse(value);
+  let normalized: unknown = value;
+  try {
+    if (isJsonValue(value)) normalized = camelCaseKeys(value);
+  } catch (error) {
+    if (error instanceof DuplicateCaseError) {
+      throw new ApiError(400, "validation_failed", `the request ${where} is not valid`, [
+        { path: where, message: error.message },
+      ]);
+    }
+    throw error;
+  }
+  const result = schema.safeParse(normalized);
   if (!result.success) throw validationError(result.error, where);
   return result.data;
 }
@@ -202,9 +217,18 @@ export class DataApi {
       }
     });
     this.#route("GET", "/openapi.yaml", async () => {
-      return new Response(readFileSync(OPENAPI_PATH, "utf8"), { headers: { "content-type": "application/yaml" } });
+      return new Response(OPENAPI_YAML, { headers: { "content-type": "application/yaml; charset=utf-8" } });
     });
-    this.#route("GET", "/docs", async () => new Response(DOCS_HTML, { headers: { "content-type": "text/html" } }));
+    this.#route("GET", "/openapi.json", async () => {
+      return new Response(JSON.stringify(OPENAPI_DOCUMENT), {
+        headers: { "content-type": "application/json; charset=utf-8" },
+      });
+    });
+    this.#route(
+      "GET",
+      "/docs",
+      async () => new Response(DOCS_HTML, { headers: { "content-type": "text/html; charset=utf-8" } }),
+    );
     this.#route("GET", `${v}/stats`, async () => json(await store.stats()));
 
     // Agents -------------------------------------------------------------------------------------
@@ -316,8 +340,8 @@ export class DataApi {
   }
 }
 
-// Swagger-free docs page: Redoc renders /openapi.yaml. It loads Redoc from a CDN in the browser;
-// the API itself has no runtime dependency on it.
+// Scalar renders /openapi.json. It loads @scalar/api-reference from a CDN in the browser; the API
+// itself has no runtime dependency on it.
 const DOCS_HTML = `<!doctype html>
 <html lang="en">
   <head>
@@ -326,7 +350,10 @@ const DOCS_HTML = `<!doctype html>
     <title>crewdesk API</title>
   </head>
   <body>
-    <redoc spec-url="/openapi.yaml"></redoc>
-    <script src="https://cdn.redoc.ly/redoc/v2.5.0/bundles/redoc.standalone.js"></script>
+    <div id="app"></div>
+    <script type="module">
+      import { createApiReference } from "https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.85.0/esm.js";
+      createApiReference("#app", { url: "/openapi.json" });
+    </script>
   </body>
 </html>`;

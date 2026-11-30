@@ -3,7 +3,7 @@
 REST API for OpenBot agents, tasks, queues, channels and file metadata, on PostgreSQL or SQLite.
 Bun, TypeScript and zod; no other runtime dependency.
 
-Documentation: [docs/API.md](../../docs/API.md) (Docker, endpoints) and [docs/advanced.md](../../docs/advanced.md) (source, tests, upgrades). Spec: [openapi.yaml](openapi.yaml).
+Documentation: [docs/API.md](../../docs/API.md) (Docker, endpoints) and [docs/advanced.md](../../docs/advanced.md) (source, tests, upgrades). Spec: [openapi.yaml](openapi.yaml), served as `/openapi.json` and `/openapi.yaml`, with Scalar docs at `/docs`. JSON responses use snake_case.
 Image: `ghcr.io/dossware/crewdesk` (built by `.github/workflows/crewdesk-image.yml`).
 
 ```bash

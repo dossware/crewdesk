@@ -3,8 +3,8 @@
 REST API for agents (AI teammates), their tasks and FIFO message queues, agent-to-agent messages,
 channels with messages and tasks, and file (attachment) metadata, on PostgreSQL 19 or SQLite.
 
-- **Interactive docs:** `/docs` on a running server, spec at `/openapi.yaml` (no auth).
-- **Spec:** [`apps/crewdesk-api/openapi.yaml`](../apps/crewdesk-api/openapi.yaml) (OpenAPI 3.1).
+- **Interactive docs:** `/docs` on a running server (Scalar, no auth).
+- **Spec:** `/openapi.json` and `/openapi.yaml` on a running server, and [`apps/crewdesk-api/openapi.yaml`](../apps/crewdesk-api/openapi.yaml) in the repository (OpenAPI 3.1).
 - **Image:** `ghcr.io/dossware/crewdesk:0.1.0` (also `0.1`, `latest`; amd64 and arm64). It is
   private: `docker login ghcr.io` with a token that has `read:packages`.
 
@@ -41,10 +41,11 @@ anything other than your own computer can reach it.
 ## Conventions
 
 - Base path `/api/v1`. Bodies are JSON (`content-type: application/json`); unknown keys are rejected.
+- JSON field names are snake_case (`created_at`, `member_agent_ids`). Request bodies and query parameters accept snake_case, and camelCase as well for a transition period.
 - Ids are UUIDv7 strings, so they sort by creation time. `POST /agents` and `POST /channels` accept
   your own `id`.
-- Lists answer `{ "data": [...], "nextCursor": "..." | null }`. Pass `?cursor=<nextCursor>` for the
-  next page and `?limit=1..200` (default 50). Channel messages page by `afterSequence` instead.
+- Lists answer `{ "data": [...], "next_cursor": "..." | null }`. Pass `?cursor=<next_cursor>` for the
+  next page and `?limit=1..200` (default 50). Channel messages page by `after_sequence` instead.
 - Timestamps are ISO-8601 in UTC.
 - `PATCH /channels/{id}` and `PATCH /channels/{id}/tasks/{taskId}` accept `revision`: the change
   applies only if the record is still at that revision, otherwise 409.
@@ -79,7 +80,7 @@ Every error has one shape:
 | Method | Path | Does |
 | --- | --- | --- |
 | GET | `/healthz` | Liveness and database check (no auth). 503 when the database does not answer. |
-| GET | `/openapi.yaml`, `/docs` | The spec and the Redoc page (no auth). |
+| GET | `/openapi.json`, `/openapi.yaml`, `/docs` | The spec (JSON or YAML) and the Scalar docs page (no auth). |
 | GET | `/api/v1/stats` | Row counts per table. |
 | GET, POST | `/api/v1/agents` | List (`archived=false\|true\|all`, `provider`) or create agents. |
 | GET, PATCH, DELETE | `/api/v1/agents/{agentId}` | Read, change, or delete an agent (its tasks, messages and memberships go too). |
@@ -94,10 +95,10 @@ Every error has one shape:
 | POST | `/api/v1/agents/{agentId}/queue/claim` | Take the oldest queued message (200), or 204 when empty or paused. |
 | GET, POST | `/api/v1/channels` | List (`archived`) or create channels. |
 | GET, PATCH, DELETE | `/api/v1/channels/{channelId}` | Read, change (members, lead, archive, ...), or delete a channel. |
-| GET, POST | `/api/v1/channels/{channelId}/messages` | Read in sequence order (`afterSequence`, `limit`) or post. |
+| GET, POST | `/api/v1/channels/{channelId}/messages` | Read in sequence order (`after_sequence`, `limit`) or post. |
 | GET, POST | `/api/v1/channels/{channelId}/tasks` | List (`state`) or create channel tasks. |
 | PATCH | `/api/v1/channels/{channelId}/tasks/{taskId}` | Change a channel task's state, owner or text. |
-| GET, POST | `/api/v1/attachments` | List (`ownerKind`, `ownerId`) or record file metadata. |
+| GET, POST | `/api/v1/attachments` | List (`owner_kind`, `owner_id`) or record file metadata. |
 | GET, DELETE | `/api/v1/attachments/{attachmentId}` | Read or delete file metadata. |
 
 ### Message status
@@ -132,7 +133,7 @@ Send a message from one agent to another, then let the recipient's worker take i
 
 ```bash
 curl -s -H "$T" -H 'content-type: application/json' \
-  -d '{"recipientAgentIds":["<ADA_ID>"],"senderKind":"agent","senderAgentId":"<GROK_ID>","text":"Please review PR 42"}' \
+  -d '{"recipient_agent_ids":["<ADA_ID>"],"sender_kind":"agent","sender_agent_id":"<GROK_ID>","text":"Please review PR 42"}' \
   $API/messages
 curl -s -X POST -H "$T" $API/agents/<ADA_ID>/queue/claim
 curl -s -X PATCH -H "$T" -H 'content-type: application/json' -d '{"status":"completed"}' $API/messages/<MESSAGE_ID>
@@ -142,11 +143,11 @@ Create a channel, post to it and delegate a task:
 
 ```bash
 curl -s -H "$T" -H 'content-type: application/json' \
-  -d '{"name":"launch","title":"Launch plan","memberAgentIds":["<ADA_ID>"],"leadAgentId":"<GROK_ID>"}' $API/channels
+  -d '{"name":"launch","title":"Launch plan","member_agent_ids":["<ADA_ID>"],"lead_agent_id":"<GROK_ID>"}' $API/channels
 curl -s -H "$T" -H 'content-type: application/json' \
-  -d '{"authorKind":"member","authorId":"me","authorName":"Me","text":"Kick-off at 10:00"}' $API/channels/<CHANNEL_ID>/messages
+  -d '{"author_kind":"member","author_id":"me","author_name":"Me","text":"Kick-off at 10:00"}' $API/channels/<CHANNEL_ID>/messages
 curl -s -H "$T" -H 'content-type: application/json' \
-  -d '{"instruction":"Write the release notes","ownerAgentId":"<ADA_ID>"}' $API/channels/<CHANNEL_ID>/tasks
+  -d '{"instruction":"Write the release notes","owner_agent_id":"<ADA_ID>"}' $API/channels/<CHANNEL_ID>/tasks
 curl -s -X PATCH -H "$T" -H 'content-type: application/json' \
   -d '{"state":"running","revision":1}' $API/channels/<CHANNEL_ID>/tasks/<TASK_ID>
 ```
@@ -155,5 +156,5 @@ Page through every agent:
 
 ```bash
 curl -s -H "$T" "$API/agents?limit=50"
-curl -s -H "$T" "$API/agents?limit=50&cursor=<nextCursor>"
+curl -s -H "$T" "$API/agents?limit=50&cursor=<next_cursor>"
 ```

@@ -103,7 +103,7 @@ docker build -f apps/crewdesk-api/Dockerfile -t crewdesk .
 
 ### 5. เอกสาร API
 
-- เอกสารแบบโต้ตอบ: `http://127.0.0.1:8787/docs` บนเซิร์ฟเวอร์ที่รันอยู่ สเปกอยู่ที่ `/openapi.yaml` (ไม่ต้องใช้ token)
+- เอกสารแบบโต้ตอบ: `http://127.0.0.1:8787/docs` บนเซิร์ฟเวอร์ที่รันอยู่ (Scalar) สเปกอยู่ที่ `/openapi.json` และ `/openapi.yaml` (ไม่ต้องใช้ token)
 - สเปกใน repo: [`apps/crewdesk-api/openapi.yaml`](apps/crewdesk-api/openapi.yaml)
 - รายการ endpoint และตัวอย่าง curl: [docs/API.md](docs/API.md)
 
