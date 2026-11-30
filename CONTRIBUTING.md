@@ -27,7 +27,9 @@ TEST_DATABASE_URL=postgres://user:pass@127.0.0.1:5432/postgres bun run test:crew
 
 - Keep `apps/crewdesk-api/openapi.yaml` in step with the routes: a test fails when they differ.
 - Add schema changes as a new migration in `src/migrations.ts`. Never edit a migration that shipped.
-- Run the tests on PostgreSQL as well as SQLite before you send a change to the store.
+- Run the tests on PostgreSQL as well as SQLite before you send a change to the store. CI uses
+  PostgreSQL 19 (`postgres:19.0-alpine`); [docs/API.md](docs/API.md#tests) shows how to start the same
+  server with Docker.
 
 ## Development setup
 

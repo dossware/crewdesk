@@ -25,7 +25,7 @@ docker compose -f apps/crewdesk-api/docker-compose.yml up -d
 curl http://127.0.0.1:8787/healthz
 ```
 
-The compose file starts `crewdesk-db` (PostgreSQL 17) and `crewdesk-api`, and publishes the API on
+The compose file starts `crewdesk-db` (PostgreSQL 19, `postgres:19.0-alpine`) and `crewdesk-api`, and publishes the API on
 `127.0.0.1:8787` only. Add `--build` to build the image from your checkout instead of pulling
 `ghcr.io/dossware/crewdesk:latest`. Set `POSTGRES_PASSWORD` before you keep real data in it.
 
@@ -233,6 +233,57 @@ and 0/1. Migrations live in `apps/crewdesk-api/src/migrations.ts`. Each runs onc
 transaction with its marker row, and PostgreSQL takes an advisory lock so two servers that start
 together do not race. Never edit a shipped migration: append the next version.
 
+The compose file and CI use PostgreSQL 19 (`postgres:19.0-alpine`). The test suite also passes on
+PostgreSQL 17, so an existing PostgreSQL 17 server keeps working with `DATABASE_URL`.
+
+### Upgrade from PostgreSQL 17
+
+Before PostgreSQL 19, the compose file ran `postgres:17-alpine` with the volume `crewdesk-db` mounted at
+`/var/lib/postgresql/data`. PostgreSQL 18 and later images keep the cluster in
+`/var/lib/postgresql/<major>/docker` and expect the volume at `/var/lib/postgresql`, and a major
+version cannot open the data files of another. So the compose file now uses a new volume,
+`crewdesk-db-19`, and does not touch the old one. A first start creates an empty PostgreSQL 19
+database. To bring your data across, dump it from PostgreSQL 17 and restore it into 19.
+
+1. Dump the PostgreSQL 17 database. If your checkout still has the PostgreSQL 17 compose file:
+
+   ```bash
+   docker compose -f apps/crewdesk-api/docker-compose.yml stop crewdesk-api
+   docker compose -f apps/crewdesk-api/docker-compose.yml exec -T crewdesk-db \
+     pg_dump -U crewdesk -d crewdesk -Fc > crewdesk-pg17.dump
+   docker compose -f apps/crewdesk-api/docker-compose.yml down
+   ```
+
+   If you already updated the checkout, run `docker compose -f apps/crewdesk-api/docker-compose.yml down`
+   and dump the old volume (`crewdesk_crewdesk-db`, after the compose project name) with a temporary
+   PostgreSQL 17 container:
+
+   ```bash
+   docker run -d --rm --name crewdesk-pg17 -v crewdesk_crewdesk-db:/var/lib/postgresql/data \
+     postgres:17-alpine
+   docker exec crewdesk-pg17 pg_isready -U crewdesk     # repeat until it accepts connections
+   docker exec crewdesk-pg17 pg_dump -U crewdesk -d crewdesk -Fc > crewdesk-pg17.dump
+   docker stop crewdesk-pg17
+   ```
+
+2. Start only the new database, restore the dump, then start the API. The API must not start
+   before the restore: it would create empty tables first.
+
+   ```bash
+   docker compose -f apps/crewdesk-api/docker-compose.yml up -d --wait crewdesk-db
+   docker compose -f apps/crewdesk-api/docker-compose.yml exec -T crewdesk-db \
+     pg_restore -U crewdesk -d crewdesk --no-owner < crewdesk-pg17.dump
+   docker compose -f apps/crewdesk-api/docker-compose.yml up -d
+   curl http://127.0.0.1:8787/healthz                   # "schemaVersion" matches the old server
+   ```
+
+3. When the data is checked, remove the old volume: `docker volume rm crewdesk_crewdesk-db`. Until
+   then, going back is `git checkout` of the previous compose file and `docker compose up -d`.
+
+`pg_upgrade` is another way, but the official image has only one major version's binaries, so it
+needs an image with both 17 and 19. For a crewdesk database, dump and restore is simpler, and it is
+the path that was tested.
+
 ## Import from the desktop app
 
 ```bash
@@ -249,6 +300,15 @@ mailbox deliveries, thread history and attachments are not imported.
 ```bash
 bun run test:crewdesk                                    # SQLite only
 TEST_DATABASE_URL=postgres://user:pass@127.0.0.1:5432/postgres bun run test:crewdesk
+```
+
+To test against the same PostgreSQL as compose and CI, start a throwaway server:
+
+```bash
+docker run -d --rm --name crewdesk-test-db -e POSTGRES_USER=crewdesk -e POSTGRES_PASSWORD=crewdesk \
+  -e POSTGRES_DB=crewdesk -p 127.0.0.1:55432:5432 postgres:19.0-alpine
+TEST_DATABASE_URL=postgres://crewdesk:crewdesk@127.0.0.1:55432/crewdesk bun run test:crewdesk
+docker stop crewdesk-test-db
 ```
 
 With `TEST_DATABASE_URL`, every suite also runs against PostgreSQL in a new database that it creates

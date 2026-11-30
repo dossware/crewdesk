@@ -6,7 +6,7 @@ crewdesk คือพื้นที่ทำงานสำหรับที�
   บทสนทนา และคิวข้อความของตัวเอง ทำงานร่วมกันในห้องแชทได้ ส่วนนี้คือแอปเดสก์ท็อปของ
   [OpenBot](https://github.com/nightly-labs/openbot)
 - **crewdesk API**: REST API สำหรับ agent, งาน (task), คิว, ช่องแชท (channel) และข้อมูลไฟล์
-  เก็บข้อมูลใน **PostgreSQL** (หรือไฟล์ SQLite ในเครื่อง) มีอิมเมจ `ghcr.io/dossware/crewdesk`
+  เก็บข้อมูลใน **PostgreSQL** 19 (หรือไฟล์ SQLite ในเครื่อง) มีอิมเมจ `ghcr.io/dossware/crewdesk`
   และสเปก OpenAPI 3.1
 
 > [!WARNING]
@@ -22,6 +22,10 @@ export API_TOKEN=$(openssl rand -hex 24)
 docker compose -f apps/crewdesk-api/docker-compose.yml up -d
 curl http://127.0.0.1:8787/healthz
 ```
+
+ฐานข้อมูลใน compose คือ PostgreSQL 19 (`postgres:19.0-alpine`) ถ้าเคยใช้ compose แบบ PostgreSQL 17
+มาก่อน ข้อมูลเดิมยังอยู่ใน volume เก่า ดูวิธีย้ายข้อมูลที่
+[Upgrade from PostgreSQL 17](docs/API.md#upgrade-from-postgresql-17)
 
 เปิด `http://127.0.0.1:8787/docs` เพื่อดูเอกสาร API แบบโต้ตอบได้ อิมเมจเป็นแบบ private
 ต้อง `docker login ghcr.io` ด้วย token ที่มีสิทธิ์ `read:packages` ก่อน pull

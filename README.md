@@ -39,7 +39,7 @@ crewdesk API:
 - `/api/v1` resources for agents, agent tasks, per-agent FIFO queues (pause, resume, claim; safe
   with many workers), agent-to-agent messages, channels with members, messages and tasks, and
   attachment metadata.
-- PostgreSQL when `DATABASE_URL` is set, otherwise a local SQLite file. Migrations run on start.
+- PostgreSQL (19 in compose and CI) when `DATABASE_URL` is set, otherwise a local SQLite file. Migrations run on start.
 - `/healthz` with a database check, strict validation, one JSON error shape, optional bearer-token
   auth and CORS.
 - OpenAPI 3.1 spec served with interactive docs at `/docs`.
@@ -59,6 +59,10 @@ curl http://127.0.0.1:8787/healthz
 
 Open `http://127.0.0.1:8787/docs` for the interactive API docs. Add `--build` to build the image from
 your checkout instead of pulling it.
+
+The database is PostgreSQL 19 (`postgres:19.0-alpine`). If you ran the earlier PostgreSQL 17 compose
+setup, its data stays in the old volume: see
+[Upgrade from PostgreSQL 17](docs/API.md#upgrade-from-postgresql-17) to move it.
 
 ### crewdesk API image
 
