@@ -6,13 +6,17 @@ name: crewdesk
 
 services:
   crewdesk-db:
-    image: docker.io/library/postgres:17-alpine
+    # Keep in step with the test service in .github/workflows/crewdesk-image.yml.
+    image: docker.io/library/postgres:19.0-alpine
     environment:
       POSTGRES_USER: crewdesk
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-crewdesk-local}
       POSTGRES_DB: crewdesk
+    # PostgreSQL 18 and later images keep the cluster in /var/lib/postgresql/<major>/docker, so the
+    # volume is mounted one level up. The volume is new for PostgreSQL 19: a PostgreSQL 17 volume
+    # (crewdesk-db) is left as it was. To move its data, see "Upgrade from PostgreSQL 17" in docs/advanced.md.
     volumes:
-      - crewdesk-db:/var/lib/postgresql/data
+      - crewdesk-db-19:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U crewdesk -d crewdesk"]
       interval: 5s
@@ -38,4 +42,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  crewdesk-db:
+  crewdesk-db-19:

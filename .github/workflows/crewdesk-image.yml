@@ -1,8 +1,9 @@
-# Tests the crewdesk API (apps/crewdesk-api) against PostgreSQL, then builds its image and pushes it
+# Tests the crewdesk API (apps/crewdesk-api) against PostgreSQL 19, then builds its image and pushes it
 # to ghcr.io/<owner>/crewdesk. Runs when a crewdesk release is published or a `crewdesk-v*` tag is
 # pushed, and by hand: a manual run with `tag` builds that existing release tag (also one made before
 # this workflow existed), and without `tag` builds the chosen branch as `sha-<short sha>`. The `crewdesk-v` prefix keeps these tags apart from the desktop app's `v*.*.*`
-# release tags, so a crewdesk release never starts the desktop release workflows.
+# release tags, so a crewdesk release never starts the desktop release workflows. A pull request
+# that touches the API runs the tests only and pushes no image.
 name: crewdesk image
 
 on:
@@ -11,6 +12,12 @@ on:
   push:
     tags:
       - "crewdesk-v*"
+  pull_request:
+    paths:
+      - apps/crewdesk-api/**
+      - .github/workflows/crewdesk-image.yml
+      - package.json
+      - bun.lock
   workflow_dispatch:
     inputs:
       tag:
@@ -39,7 +46,8 @@ jobs:
       contents: read
     services:
       postgres:
-        image: postgres:17-alpine
+        # Keep in step with crewdesk-db in apps/crewdesk-api/docker-compose.yml.
+        image: postgres:19.0-alpine
         env:
           POSTGRES_USER: crewdesk
           POSTGRES_PASSWORD: crewdesk
@@ -68,6 +76,7 @@ jobs:
 
   image:
     needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
