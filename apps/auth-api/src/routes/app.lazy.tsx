@@ -1,3 +1,4 @@
+import "../../../../src/renderer/src/features/web-client/insecure-context-polyfills";
 import { AppLoadingShell } from "@openbot/ui/features/account/AppLoadingShell";
 import { Dynamic } from "@solidjs/web";
 import { createLazyFileRoute } from "@tanstack/solid-router";

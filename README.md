@@ -204,12 +204,29 @@ printf '{"email":"%s"}' you@example.com |
 | --- | --- | --- |
 | `REMOTE_AUTH_WEBHOOK_SECRET` | yes | Shared by `crewdesk-web` and `crewdesk-signal` (at least 32 bytes). |
 | `REMOTE_SESSION_SECRET`, `TURN_SHARED_SECRET` | yes | Signal secrets (at least 32 bytes). `TURN_SHARED_SECRET` is also coturn's. |
-| `CREWDESK_PUBLIC_URL` | no | Address people open. Default `http://localhost:3100`. |
-| `CREWDESK_SIGNAL_URL` | no | Signal address for browsers and servers. Default `ws://127.0.0.1:8081/v1/signal`. |
+| `CREWDESK_PUBLIC_URL` | on a server | The exact address in the browser's address bar, scheme and port included, such as `https://crewdesk.example.com`. Default `http://localhost:3100`. |
+| `CREWDESK_SIGNAL_URL` | on a server | Signal address for browsers and servers, such as `wss://crewdesk.example.com/v1/signal`. Default `ws://127.0.0.1:8081/v1/signal`. |
+| `CREWDESK_BIND_ADDRESS` | no | Where ports 3100 and 8081 listen. Default `127.0.0.1` (this machine only); `0.0.0.0` opens them to the network. |
+| `CREWDESK_DOMAIN` | for `https` | Domain for the `https` profile (Caddy with Let's Encrypt), such as `crewdesk.example.com` or `203-0-113-7.sslip.io`. |
 | `EMAIL_SMTP_HOST`, `EMAIL_SMTP_PORT`, `EMAIL_SMTP_USERNAME`, `EMAIL_SMTP_PASSWORD`, `EMAIL_FROM` | for email | Your SMTP account. Only implicit TLS on port 465 works. |
 | `AUTH_EXPOSE_DEVELOPMENT_CODE` | no | `true` shows sign-in codes on the page instead of sending email. Never in production. |
 | `TURN_PUBLIC_IP`, `TURN_HOST`, `TURN_ALLOW_PRIVATE_PEERS` | for `turn` | The relay's public IP, the address Signal hands out, and LAN relaying. |
 | `CREWDESK_HOST_IMAGE`, `CREWDESK_HOST_AUTH_URL`, `CREWDESK_HOST_SIGNAL_URL` | no | Another OpenBot server image, or account and Signal addresses for a server elsewhere. |
+
+On a server, use HTTPS. With a domain (or `<ip-with-dashes>.sslip.io` for a bare IP address) that
+points at the machine and ports 80 and 443 open, add to `.env`:
+
+```bash
+CREWDESK_DOMAIN=203-0-113-7.sslip.io
+CREWDESK_PUBLIC_URL=https://203-0-113-7.sslip.io
+CREWDESK_SIGNAL_URL=wss://203-0-113-7.sslip.io/v1/signal
+REMOTE_TRUST_PROXY=true
+```
+
+and start with `--profile web --profile host --profile https`. Plain HTTP on an IP address
+(`CREWDESK_BIND_ADDRESS=0.0.0.0`, `CREWDESK_PUBLIC_URL=http://203.0.113.7:3100`) is enough to try
+signing in, but codes and session cookies cross the network unencrypted, and the OpenBot app only
+connects to a Signal address that is `wss:`, loopback or a private network address.
 
 `crewdesk-web` makes the ticket keys and its admin tokens on the first start and keeps them in its
 volume (`/data/generated.env`). Limits:

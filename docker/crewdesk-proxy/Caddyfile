@@ -1,0 +1,11 @@
+# HTTPS in front of crewdesk-web and crewdesk-signal (compose profile "https"). Caddy gets a
+# certificate for CREWDESK_DOMAIN from Let's Encrypt, so the domain must point at this machine and
+# ports 80 and 443 must be open. Without a domain, <ip-with-dashes>.sslip.io names the IP address.
+{$CREWDESK_DOMAIN} {
+	handle /v1/signal* {
+		reverse_proxy crewdesk-signal:8081
+	}
+	handle {
+		reverse_proxy crewdesk-web:3100
+	}
+}

@@ -7,6 +7,7 @@
 #   --profile web    crewdesk-web (account service + browser client) and crewdesk-signal
 #   --profile host   crewdesk-host: an OpenBot server signed in to crewdesk-web
 #   --profile turn   crewdesk-turn: coturn, for WebRTC through NAT
+#   --profile https  crewdesk-proxy: Caddy with a Let's Encrypt certificate for CREWDESK_DOMAIN
 # Settings and secrets: see "Self-hosted web client" in the README.
 
 name: crewdesk
@@ -61,14 +62,14 @@ services:
       REMOTE_AUTH_WEBHOOK_SECRET: ${REMOTE_AUTH_WEBHOOK_SECRET:?set REMOTE_AUTH_WEBHOOK_SECRET}
       AUTH_EXPOSE_DEVELOPMENT_CODE: ${AUTH_EXPOSE_DEVELOPMENT_CODE:-false}
       EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST:-}
-      EMAIL_SMTP_PORT: ${EMAIL_SMTP_PORT:-465}
+      EMAIL_SMTP_PORT: ${EMAIL_SMTP_PORT:-}
       EMAIL_SMTP_USERNAME: ${EMAIL_SMTP_USERNAME:-}
       EMAIL_SMTP_PASSWORD: ${EMAIL_SMTP_PASSWORD:-}
       EMAIL_FROM: ${EMAIL_FROM:-}
     volumes:
       - crewdesk-web:/data
     ports:
-      - "127.0.0.1:3100:3100"
+      - "${CREWDESK_BIND_ADDRESS:-127.0.0.1}:3100:3100"
     restart: unless-stopped
 
   crewdesk-signal:
@@ -93,7 +94,7 @@ services:
       TURN_HOST: ${TURN_HOST:-127.0.0.1}
       REMOTE_TRUST_PROXY: ${REMOTE_TRUST_PROXY:-false}
     ports:
-      - "127.0.0.1:8081:8081"
+      - "${CREWDESK_BIND_ADDRESS:-127.0.0.1}:8081:8081"
     restart: unless-stopped
 
   crewdesk-host:
@@ -131,7 +132,25 @@ services:
       TURN_ALLOW_PRIVATE_PEERS: ${TURN_ALLOW_PRIVATE_PEERS:-false}
     restart: unless-stopped
 
+  crewdesk-proxy:
+    profiles: ["https"]
+    image: docker.io/library/caddy:2.11.9-alpine
+    depends_on:
+      - crewdesk-web
+      - crewdesk-signal
+    environment:
+      CREWDESK_DOMAIN: ${CREWDESK_DOMAIN:?set CREWDESK_DOMAIN}
+    volumes:
+      - ../../docker/crewdesk-proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - crewdesk-proxy:/data
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    restart: unless-stopped
+
 volumes:
   crewdesk-db-19:
   crewdesk-web:
   crewdesk-host:
+  crewdesk-proxy:

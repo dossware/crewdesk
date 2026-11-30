@@ -12,6 +12,30 @@ PORT=${PORT:-3100}
 : "${REMOTE_AUTH_WEBHOOK_SECRET:?REMOTE_AUTH_WEBHOOK_SECRET is required: the same value as on crewdesk-signal}"
 : "${REMOTE_AUTH_WEBHOOK_URL:?REMOTE_AUTH_WEBHOOK_URL is required: Signal's /internal/auth-events, such as http://crewdesk-signal:8081/internal/auth-events}"
 
+# Email: either a full SMTP account or development codes shown on the page.
+if [ -z "${EMAIL_SMTP_HOST:-}" ]; then
+  # A port alone (such as the compose default) is not an SMTP account.
+  EMAIL_SMTP_PORT=
+  if [ "${AUTH_EXPOSE_DEVELOPMENT_CODE:-false}" != "true" ]; then
+    echo "[crewdesk-web] WARNING: no email delivery. Set EMAIL_SMTP_HOST, EMAIL_SMTP_PORT, EMAIL_SMTP_USERNAME," >&2
+    echo "[crewdesk-web] EMAIL_SMTP_PASSWORD and EMAIL_FROM, or AUTH_EXPOSE_DEVELOPMENT_CODE=true for a test." >&2
+    echo "[crewdesk-web] Until then, sign-in answers \"Email sign-in delivery is not configured\"." >&2
+  fi
+else
+  for name in EMAIL_SMTP_PORT EMAIL_SMTP_USERNAME EMAIL_SMTP_PASSWORD EMAIL_FROM; do
+    eval "value=\${$name:-}"
+    if [ -z "$value" ]; then
+      echo "[crewdesk-web] EMAIL_SMTP_HOST is set, so $name is required too" >&2
+      exit 1
+    fi
+  done
+fi
+case $PUBLIC_URL in
+  http://localhost:* | http://localhost | http://127.0.0.1:* | http://127.0.0.1 | https://*) ;;
+  http://*) echo "[crewdesk-web] note: $PUBLIC_URL is plain HTTP. It works for a test; use HTTPS for real accounts." >&2 ;;
+  *) echo "[crewdesk-web] PUBLIC_URL must start with http:// or https://" >&2; exit 1 ;;
+esac
+
 mkdir -p "$DATA_DIR/state"
 umask 077
 

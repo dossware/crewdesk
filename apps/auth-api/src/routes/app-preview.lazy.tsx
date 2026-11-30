@@ -1,3 +1,4 @@
+import "../../../../src/renderer/src/features/web-client/insecure-context-polyfills";
 import { DEFAULT_APP_LANGUAGE } from "@openbot/contracts/app-language";
 import { loadLocale, resolveLocale } from "@openbot/i18n";
 import { createLazyFileRoute } from "@tanstack/solid-router";

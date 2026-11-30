@@ -50,10 +50,29 @@ import { type RemoteControlPlane, RemoteControlPlaneError } from "./remote-contr
 import { sendTeamInviteEmail } from "./team-invite-email";
 import type { AuthUser, OwnerTransferEmailDelivery, SessionReads, TeamInviteEmailDelivery } from "./types";
 
-const COOKIE = "__Host-openbot-web";
 const PREFIX = "/api/browser/";
-const COOKIE_ATTRIBUTES = "Path=/; Secure; HttpOnly; SameSite=Lax";
-const COMPANY_COOKIE = "__Host-openbot-company";
+const SECURE_COOKIES = {
+  session: "__Host-openbot-web",
+  company: "__Host-openbot-company",
+  attributes: "Path=/; Secure; HttpOnly; SameSite=Lax",
+} as const;
+// Browsers drop `Secure` (and `__Host-`) cookies sent over plain HTTP, except on localhost. A
+// self-hosted server opened as http://<address> gets cookies without them so sign-in still works.
+const PLAIN_HTTP_COOKIES = {
+  session: "openbot-web",
+  company: "openbot-company",
+  attributes: "Path=/; HttpOnly; SameSite=Lax",
+} as const;
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+type BrowserCookies = typeof SECURE_COOKIES | typeof PLAIN_HTTP_COOKIES;
+
+export function browserCookies(request: Request): BrowserCookies {
+  const url = new URL(request.url);
+  const forwardedProto = request.headers.get("X-Forwarded-Proto")?.split(",", 1)[0]?.trim().toLowerCase();
+  const plainHttp = url.protocol === "http:" && forwardedProto !== "https" && !LOOPBACK_HOSTS.has(url.hostname);
+  return plainHttp ? PLAIN_HTTP_COOKIES : SECURE_COOKIES;
+}
 const COMPANY_FLOW_SECONDS = 600;
 
 export interface BrowserApiServices {
@@ -176,7 +195,7 @@ function browserSessionReads(request: Request, path: string): SessionReads {
 }
 
 export function browserSessionToken(request: Request): string | null {
-  const token = cookieValue(request, COOKIE);
+  const token = cookieValue(request, browserCookies(request).session);
   return token !== null && /^[A-Za-z0-9_-]{20,512}$/u.test(token) ? token : null;
 }
 
@@ -213,7 +232,8 @@ const finishCompanySignIn = Effect.fn("BrowserApi.finishCompanySignIn")(function
   services: BrowserApiServices,
 ) {
   const url = new URL(request.url);
-  const cookies = [`${COMPANY_COOKIE}=; ${COOKIE_ATTRIBUTES}; Max-Age=0`];
+  const jar = browserCookies(request);
+  const cookies = [`${jar.company}=; ${jar.attributes}; Max-Age=0`];
   const back = (error?: string) => {
     const target = new URL("/app", url.origin);
     if (error) target.searchParams.set(WEB_APP_COMPANY_SIGN_IN_ERROR_PARAM, error);
@@ -225,7 +245,7 @@ const finishCompanySignIn = Effect.fn("BrowserApi.finishCompanySignIn")(function
     for (const cookie of cookies) headers.append("Set-Cookie", cookie);
     return new Response(null, { status: 303, headers });
   };
-  const [clientState, verifier] = cookieValue(request, COMPANY_COOKIE)?.split(".") ?? [];
+  const [clientState, verifier] = cookieValue(request, jar.company)?.split(".") ?? [];
   if (!clientState || !verifier || url.searchParams.get("state") !== clientState)
     return back("invalid_company_sign_in_code");
   const error = url.searchParams.get("error");
@@ -243,7 +263,7 @@ const finishCompanySignIn = Effect.fn("BrowserApi.finishCompanySignIn")(function
     const user = yield* services.auth.authenticate(previous);
     if (user) yield* services.remote.endAccountSession(user.id, yield* sha256(previous));
   }
-  cookies.push(`${COOKIE}=${result.session.sessionToken}; ${COOKIE_ATTRIBUTES}; Max-Age=34560000`);
+  cookies.push(`${jar.session}=${result.session.sessionToken}; ${jar.attributes}; Max-Age=34560000`);
   return back();
 });
 
@@ -252,6 +272,7 @@ const handleBrowserOperation = Effect.fn("BrowserApi.handleOperation")(function*
   path: string,
   services: BrowserApiServices,
 ) {
+  const jar = browserCookies(request);
   if (path === "email/start" && request.method === "POST") {
     const body = yield* readJsonObject(request);
     return json(
@@ -278,7 +299,7 @@ const handleBrowserOperation = Effect.fn("BrowserApi.handleOperation")(function*
       if (user) yield* services.remote.endAccountSession(user.id, yield* sha256(previous));
     }
     const response = json({ user: result.user });
-    response.headers.set("Set-Cookie", `${COOKIE}=${result.sessionToken}; ${COOKIE_ATTRIBUTES}; Max-Age=34560000`);
+    response.headers.set("Set-Cookie", `${jar.session}=${result.sessionToken}; ${jar.attributes}; Max-Age=34560000`);
     return response;
   }
   if (path === "company/start" && request.method === "POST") {
@@ -305,7 +326,7 @@ const handleBrowserOperation = Effect.fn("BrowserApi.handleOperation")(function*
           const response = json({ authorizationUrl });
           response.headers.set(
             "Set-Cookie",
-            `${COMPANY_COOKIE}=${clientState}.${verifier}; ${COOKIE_ATTRIBUTES}; Max-Age=${COMPANY_FLOW_SECONDS}`,
+            `${jar.company}=${clientState}.${verifier}; ${jar.attributes}; Max-Age=${COMPANY_FLOW_SECONDS}`,
           );
           return response;
         }),
@@ -343,7 +364,7 @@ const handleBrowserOperation = Effect.fn("BrowserApi.handleOperation")(function*
   if (path === "logout" && request.method === "POST") {
     if (token && user) yield* services.remote.endAccountSession(user.id, yield* sha256(token));
     const response = json({ signedOut: true });
-    response.headers.set("Set-Cookie", `${COOKIE}=; ${COOKIE_ATTRIBUTES}; Max-Age=0`);
+    response.headers.set("Set-Cookie", `${jar.session}=; ${jar.attributes}; Max-Age=0`);
     return response;
   }
   if (!token || !user) return failure(401, "sign_in_required", "Sign in is required.");
