@@ -33,8 +33,8 @@ services:
     restart: unless-stopped
 
   crewdesk-api:
-    # Prebuilt image: ghcr.io/dossware/crewdesk:latest. `--build` builds it from this checkout.
-    image: ghcr.io/dossware/crewdesk:latest
+    # Prebuilt image tag: set CREWDESK_IMAGE_TAG (sha-... or a release). `--build` builds from this checkout.
+    image: ghcr.io/dossware/crewdesk:${CREWDESK_IMAGE_TAG:-sha-9c25c82}
     build:
       context: ../..
       dockerfile: apps/crewdesk-api/Dockerfile
@@ -51,7 +51,7 @@ services:
 
   crewdesk-web:
     profiles: ["web"]
-    image: ghcr.io/dossware/crewdesk-web:latest
+    image: ghcr.io/dossware/crewdesk-web:${CREWDESK_IMAGE_TAG:-sha-9c25c82}
     build:
       context: ../..
       dockerfile: docker/crewdesk-web/Dockerfile
@@ -74,7 +74,7 @@ services:
 
   crewdesk-signal:
     profiles: ["web"]
-    image: ghcr.io/dossware/crewdesk-signal:latest
+    image: ghcr.io/dossware/crewdesk-signal:${CREWDESK_IMAGE_TAG:-sha-9c25c82}
     build:
       context: ../..
       dockerfile: remote/api/Dockerfile
@@ -118,7 +118,7 @@ services:
 
   crewdesk-turn:
     profiles: ["turn"]
-    image: ghcr.io/dossware/crewdesk-turn:latest
+    image: ghcr.io/dossware/crewdesk-turn:${CREWDESK_IMAGE_TAG:-sha-9c25c82}
     build:
       context: ../..
       dockerfile: docker/crewdesk-turn/Dockerfile
@@ -129,7 +129,7 @@ services:
       TURN_REALM: ${TURN_REALM:-crewdesk}
       TURN_MIN_PORT: 49152
       TURN_MAX_PORT: 49252
-      TURN_ALLOW_PRIVATE_PEERS: ${TURN_ALLOW_PRIVATE_PEERS:-false}
+      TURN_ALLOW_PRIVATE_PEERS: ${TURN_ALLOW_PRIVATE_PEERS:-true}
     restart: unless-stopped
 
   crewdesk-proxy:
