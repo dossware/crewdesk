@@ -4,8 +4,9 @@
  * request id in the web client would throw a TypeError. `crypto.getRandomValues` is available in
  * every context, so build version 4 UUIDs from it there.
  */
-export function randomUuidV4(random: (bytes: Uint8Array) => Uint8Array): string {
-  const bytes = random(new Uint8Array(16));
+export function randomUuidV4(random: (bytes: Uint8Array) => ArrayBufferView): string {
+  const view = random(new Uint8Array(16));
+  const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
   bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40;
   bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
   const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -13,17 +14,26 @@ export function randomUuidV4(random: (bytes: Uint8Array) => Uint8Array): string 
 }
 
 interface RandomSource {
-  getRandomValues(bytes: Uint8Array): Uint8Array;
+  getRandomValues(bytes: Uint8Array): ArrayBufferView;
   randomUUID?: () => string;
 }
 
-export function installInsecureContextPolyfills(target: { crypto?: RandomSource } = globalThis): void {
-  const crypto = target.crypto;
+function fillFromWebCrypto(bytes: Uint8Array): Uint8Array {
+  const copy = new Uint8Array(bytes.length);
+  globalThis.crypto.getRandomValues(copy);
+  bytes.set(copy);
+  return bytes;
+}
+
+export function installInsecureContextPolyfills(target?: { crypto?: RandomSource }): void {
+  const crypto = target?.crypto ?? globalThis.crypto;
   if (!crypto || typeof crypto.randomUUID === "function" || typeof crypto.getRandomValues !== "function") return;
+  const source = target?.crypto;
+  const random = source ? (bytes: Uint8Array) => source.getRandomValues(bytes) : fillFromWebCrypto;
   Object.defineProperty(crypto, "randomUUID", {
     configurable: true,
     writable: true,
-    value: () => randomUuidV4((bytes) => crypto.getRandomValues(bytes)),
+    value: () => randomUuidV4(random),
   });
 }
 

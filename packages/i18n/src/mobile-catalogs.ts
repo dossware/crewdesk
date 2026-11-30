@@ -13,6 +13,7 @@ import { nlMobile } from "./messages/nl/mobile";
 import { plMobile } from "./messages/pl/mobile";
 import { ptMobile } from "./messages/pt/mobile";
 import { ruMobile } from "./messages/ru/mobile";
+import { thMobile } from "./messages/th/mobile";
 import { trMobile } from "./messages/tr/mobile";
 import { zhMobile } from "./messages/zh/mobile";
 
@@ -21,6 +22,7 @@ const catalogs = {
   de: deMobile,
   es: esMobile,
   en: enMobile,
+  th: thMobile,
   fr: frMobile,
   he: heMobile,
   it: itMobile,

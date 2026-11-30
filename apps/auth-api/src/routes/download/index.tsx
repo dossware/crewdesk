@@ -1,23 +1,9 @@
-import { createFileRoute } from "@tanstack/solid-router";
-import { DownloadHubPage } from "../../components/download/DownloadHubPage";
-import { LandingTextProvider } from "../../components/landing/LandingText";
-import { landingPageText } from "../../lib/landing-page-text";
-import { loadPageText } from "../../lib/page-text";
+import { createFileRoute, redirect } from "@tanstack/solid-router";
+
+const CREWDESK_RELEASES = "https://github.com/dossware/crewdesk/releases";
 
 export const Route = createFileRoute("/download/")({
-  loader: () => loadPageText("en", landingPageText),
-  head: async ({ match }) => {
-    const { downloadPageHead } = await import("../../lib/download-pages");
-    return downloadPageHead("hub", match.context.siteUrl);
+  beforeLoad: () => {
+    throw redirect({ href: CREWDESK_RELEASES, statusCode: 302 });
   },
-  component: DownloadHub,
 });
-
-function DownloadHub() {
-  const page = Route.useLoaderData();
-  return (
-    <LandingTextProvider text={page().text}>
-      <DownloadHubPage />
-    </LandingTextProvider>
-  );
-}

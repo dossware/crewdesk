@@ -1,3 +1,4 @@
+import { isEnabledLocale } from "@openbot/i18n";
 import { appLanguageOption } from "@openbot/i18n/languages";
 import { useLocation, useRouter } from "@tanstack/solid-router";
 import { createSignal, createUniqueId, For, Match, onSettled, Show, Switch } from "solid-js";
@@ -12,6 +13,8 @@ import {
 } from "../../lib/site-paths";
 import { LandingIcon } from "./LandingIcon";
 import { useSiteChrome } from "./SiteText";
+
+const ENABLED_SITE_LOCALES = SITE_LOCALES.filter((locale) => isEnabledLocale(locale));
 
 const LANGUAGE_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 
@@ -106,7 +109,7 @@ function LanguageMenu(props: { page: EnglishPagePath }) {
         <LandingIcon name="chevron-down" />
       </button>
       <ul id={listId} class="site-language-list" aria-label={text().label} hidden={!open()}>
-        <For each={SITE_LOCALES}>
+        <For each={ENABLED_SITE_LOCALES}>
           {(item) => (
             <li>
               <a

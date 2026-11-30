@@ -1,4 +1,4 @@
-import type { TranslatedLocale } from "@openbot/i18n";
+import { isEnabledLocale, type TranslatedLocale } from "@openbot/i18n";
 import { appLanguageOption } from "@openbot/i18n/languages";
 
 export const SITE_LOCALES = [
@@ -78,7 +78,9 @@ export function localizedPath<Path extends string>(path: Path, locale: SiteLocal
 export const SITE_LOCALE_COOKIE = "openbot_lang";
 
 export function chosenSiteLocale(value: string | undefined): SiteLocale | undefined {
-  return SITE_LOCALES.find((locale) => locale === value);
+  const locale = SITE_LOCALES.find((item) => item === value);
+  if (!locale) return undefined;
+  return isEnabledLocale(locale) ? locale : "en";
 }
 
 export function pageWithLocalizedCopy(pathname: string): EnglishPagePath | undefined {

@@ -1,13 +1,13 @@
 {
   "id": "/",
-  "name": "OpenBot",
-  "short_name": "OpenBot",
-  "description": "Run Codex and Claude side by side as persistent AI teammates, each with its own workspace, queue, and context.",
+  "name": "crewdesk",
+  "short_name": "crewdesk",
+  "description": "Run a team of AI agents on your own computer, with chats and files that stay with you.",
   "start_url": "/app",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#1a1a1a",
-  "theme_color": "#1a1a1a",
+  "background_color": "#07070c",
+  "theme_color": "#07070c",
   "icons": [
     {
       "src": "/icon-192x192.png",

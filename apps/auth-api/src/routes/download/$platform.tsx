@@ -1,25 +1,9 @@
-import { createFileRoute, notFound } from "@tanstack/solid-router";
-import { DownloadPlatformPage } from "../../components/download/DownloadPlatformPage";
-import type { DownloadPageContent } from "../../lib/download-pages";
+import { createFileRoute, redirect } from "@tanstack/solid-router";
 
-async function loadDownloadPage(platform: string): Promise<DownloadPageContent> {
-  const { DOWNLOAD_PAGE_ORDER, DOWNLOAD_PAGES } = await import("../../lib/download-pages");
-  const known = DOWNLOAD_PAGE_ORDER.find((candidate) => candidate === platform);
-  if (!known) throw notFound();
-  return DOWNLOAD_PAGES[known];
-}
+const CREWDESK_RELEASES = "https://github.com/dossware/crewdesk/releases";
 
 export const Route = createFileRoute("/download/$platform")({
-  loader: ({ params }) => loadDownloadPage(params.platform),
-  head: async ({ loaderData, match }) => {
-    if (!loaderData) return {};
-    const { downloadPageHead } = await import("../../lib/download-pages");
-    return downloadPageHead(loaderData.platform, match.context.siteUrl);
+  beforeLoad: () => {
+    throw redirect({ href: CREWDESK_RELEASES, statusCode: 302 });
   },
-  component: DownloadPlatformRoute,
 });
-
-function DownloadPlatformRoute() {
-  const page = Route.useLoaderData();
-  return <DownloadPlatformPage page={page()} />;
-}

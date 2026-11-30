@@ -1,4 +1,10 @@
-import { APP_LOGO_CORNER, APP_LOGO_EYE_POINTS, APP_LOGO_SIZE } from "@openbot/brand/app-logo-shape";
+import {
+  APP_LOGO_CORNER,
+  APP_LOGO_CROWN_PATH,
+  APP_LOGO_MARK_PATH,
+  APP_LOGO_SIZE,
+  APP_LOGO_WISP_PATHS,
+} from "@openbot/brand/app-logo-shape";
 import { heatLevel, heatmapMonths, heatmapWeeks, type ProfileStats } from "@openbot/team-client/profile-stats";
 import {
   ClipOp,
@@ -10,7 +16,6 @@ import {
   type SkFontMgr,
   Skia,
   StrokeCap,
-  StrokeJoin,
 } from "@shopify/react-native-skia";
 import { File, Paths } from "expo-file-system";
 import { APP_FONT } from "@/shared/lib/app-font";
@@ -72,16 +77,8 @@ async function loadPhoto(url: string) {
   }
 }
 
-function eyePath(points: string) {
-  const values = points.split(" ").map(Number);
-  const path = Skia.PathBuilder.Make();
-  for (let index = 0; index + 1 < values.length; index += 2) {
-    const x = values[index] ?? 0;
-    const y = values[index + 1] ?? 0;
-    if (index === 0) path.moveTo(x, y);
-    else path.lineTo(x, y);
-  }
-  return path.build();
+function svgPath(d: string) {
+  return Skia.Path.MakeFromSVGString(d) ?? Skia.Path.Make();
 }
 
 function drawLogo(canvas: SkCanvas, x: number, y: number, colors: ProfileShareColors): void {
@@ -91,15 +88,17 @@ function drawLogo(canvas: SkCanvas, x: number, y: number, colors: ProfileShareCo
   canvas.scale(scale, scale);
   canvas.drawRRect(
     Skia.RRectXY(Skia.XYWHRect(0, 0, APP_LOGO_SIZE, APP_LOGO_SIZE), APP_LOGO_CORNER, APP_LOGO_CORNER),
-    fill(colors.logo),
+    fill(colors.logoEye),
   );
-  const stroke = fill(colors.logoEye);
+  const mark = fill(colors.logo);
+  canvas.drawPath(svgPath(APP_LOGO_MARK_PATH), mark);
+  canvas.drawPath(svgPath(APP_LOGO_CROWN_PATH), mark);
+  const stroke = fill(colors.logo);
   stroke.setStyle(PaintStyle.Stroke);
-  stroke.setStrokeWidth(9.5);
+  stroke.setStrokeWidth(2.8);
   stroke.setStrokeCap(StrokeCap.Round);
-  stroke.setStrokeJoin(StrokeJoin.Round);
-  canvas.drawPath(eyePath(APP_LOGO_EYE_POINTS.left), stroke);
-  canvas.drawPath(eyePath(APP_LOGO_EYE_POINTS.right), stroke);
+  stroke.setAlphaf(0.48);
+  for (const d of APP_LOGO_WISP_PATHS) canvas.drawPath(svgPath(d), stroke);
   canvas.restore();
 }
 

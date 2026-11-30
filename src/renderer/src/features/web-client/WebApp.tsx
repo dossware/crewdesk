@@ -46,7 +46,6 @@ import { WindowBackdropBubbles } from "../window/backdrop-bubbles";
 import { keepCachedWorkflows } from "../workflows/workflow-cache";
 import { WebExtensionConnect } from "./WebExtensionConnect";
 import { WebLanguageStep } from "./WebLanguageStep";
-import { phoneAppScreenWanted, WebPhoneAppScreen } from "./WebPhoneAppScreen";
 import { WebSlowLoadNotice } from "./WebSlowLoadNotice";
 import type { WebWorkspace } from "./WebWorkspace";
 import { createWebAccountCalls } from "./web-account";
@@ -249,16 +248,6 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
     initialBillingReturn ??
     (initialHostingReturn ? { outcome: initialHostingReturn.paid ? "completed" : "cancelled", kind: "plan" } : null);
   let companySignInReturnError = takeCompanySignInError();
-  const addressHadLink =
-    agentTemplateId() !== null ||
-    inviteUrl() !== null ||
-    pluginSlug() !== null ||
-    marketplaceListing() !== null ||
-    startLink() !== null ||
-    extensionConnect !== null ||
-    initialBillingReturn !== null ||
-    initialHostingReturn !== null ||
-    companySignInReturnError !== null;
   const [workspace, setWorkspace] = createSignal<typeof WebWorkspace>();
   async function showAccount(account: CentralAuthUser) {
     const view = await loadWorkspace();
@@ -604,7 +593,6 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
   const appearancePreference = createWebAppearancePreference();
   onSettled(() => syncWebChatBackground());
   const [languageWheelOpen, setLanguageWheelOpen] = createSignal(false);
-  const [phoneAppShown, setPhoneAppShown] = createSignal(!addressHadLink && phoneAppScreenWanted());
   return (
     <StaticI18nProvider
       locale={resolveLocale(languagePreference.language(), navigator.language)}
@@ -613,10 +601,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
       <NotificationObserver onShown={reportNotification}>
         <div class="web-app">
           <Toaster onToastShown={reportNotification} />
-          <Show when={state.loaded && phoneAppShown()}>
-            <WebPhoneAppScreen variant={variant} onContinue={() => setPhoneAppShown(false)} />
-          </Show>
-          <Show when={state.loaded && !phoneAppShown()}>
+          <Show when={state.loaded}>
             <Show
               keyed
               when={state.account?.id}
@@ -669,8 +654,12 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                     }
                     notice={
                       <ConsentNotice
-                        onOpenTerms={() => window.open("/terms", "_blank", "noopener")}
-                        onOpenPrivacy={() => window.open("/privacy", "_blank", "noopener")}
+                        onOpenTerms={() =>
+                          window.open("https://github.com/dossware/crewdesk/blob/main/LICENSE", "_blank", "noopener")
+                        }
+                        onOpenPrivacy={() =>
+                          window.open("https://github.com/dossware/crewdesk/blob/main/PRIVACY.md", "_blank", "noopener")
+                        }
                       />
                     }
                   />

@@ -11,30 +11,30 @@
   --openbot-bg-chrome-glass: rgba(38, 38, 40, 0.96);
   --openbot-border-chrome-glass: rgba(255, 255, 255, 0.08);
 
-  --openbot-bg-canvas: #1a1a1a;
-  --openbot-bg-frame: #0d0d0d;
-  --openbot-bg-sheet-inset: #101010;
-  --openbot-bg-canvas-clear: rgba(26, 26, 26, 0);
-  --openbot-bg-sidebar: #1a1a1a;
-  --openbot-marketplace-detail-bg: #111111;
-  --openbot-bg-surface: #212121;
-  --openbot-bg-surface-raised: #242424;
-  --openbot-bg-control: #212121;
-  --openbot-bg-control-hover: #242424;
-  --openbot-bg-control-active: #2a2a2a;
-  --openbot-tabs-bar-bg: #212121;
-  --openbot-tabs-pill-bg: #2a2a2a;
-  --openbot-bg-overlay: rgba(26, 26, 26, 0.92);
+  --openbot-bg-canvas: #07070c;
+  --openbot-bg-frame: #05050a;
+  --openbot-bg-sheet-inset: #0a0a10;
+  --openbot-bg-canvas-clear: rgba(7, 7, 12, 0);
+  --openbot-bg-sidebar: #07070c;
+  --openbot-marketplace-detail-bg: #0b0b12;
+  --openbot-bg-surface: #12121a;
+  --openbot-bg-surface-raised: #16161f;
+  --openbot-bg-control: #12121a;
+  --openbot-bg-control-hover: #1a1a24;
+  --openbot-bg-control-active: #22222e;
+  --openbot-tabs-bar-bg: #12121a;
+  --openbot-tabs-pill-bg: #22222e;
+  --openbot-bg-overlay: rgba(7, 7, 12, 0.92);
   --openbot-dialog-overlay: rgba(0, 0, 0, 0.1);
   --openbot-dialog-ring: rgba(255, 255, 255, 0.1);
-  --openbot-bg-glass: rgba(33, 33, 33, 0.76);
+  --openbot-bg-glass: rgba(18, 18, 26, 0.8);
 
   --openbot-glass-surface: rgba(255, 255, 255, 0.07);
   --openbot-glass-surface-hover: rgba(255, 255, 255, 0.11);
   --openbot-glass-border: rgba(255, 255, 255, 0.18);
   --openbot-glass-highlight: rgba(255, 255, 255, 0.12);
   --openbot-glass-shadow: rgba(0, 0, 0, 0.28);
-  --openbot-hero-grid-line: rgba(214, 173, 242, 0.09);
+  --openbot-hero-grid-line: rgba(124, 58, 237, 0.14);
 
   --openbot-price-metal-high: #4c4c4c;
   --openbot-price-metal-core: #1f1f1f;
@@ -129,11 +129,11 @@
   --openbot-text-on-accent: #ffffff;
   --openbot-text-on-status: #07130c;
 
-  --openbot-accent: #007cf7;
-  --openbot-accent-hover: #1f8fff;
-  --openbot-accent-text: #42a0ff;
-  --openbot-accent-soft: rgba(0, 124, 247, 0.16);
-  --openbot-accent-strong: rgba(0, 124, 247, 0.34);
+  --openbot-accent: #7c3aed;
+  --openbot-accent-hover: #8b5cf6;
+  --openbot-accent-text: #a78bfa;
+  --openbot-accent-soft: rgba(124, 58, 237, 0.18);
+  --openbot-accent-strong: rgba(124, 58, 237, 0.36);
   --openbot-settings-text-muted: rgba(255, 255, 255, 0.59);
   --openbot-provider-codex: var(--openbot-text-primary);
   --openbot-provider-claude: #d97757;
@@ -164,8 +164,9 @@
   --openbot-felt-amber-bottom: rgb(203 104 12);
   --openbot-felt-cream: #f6efe2;
   --openbot-felt-cream-stroke: #efe4d2;
-  --openbot-logo-production: #d6adf2;
-  --openbot-logo-eye: #040007;
+  --openbot-logo-production: #7c3aed;
+  --openbot-logo-tile: #07070c;
+  --openbot-logo-eye: #07070c;
 
   --openbot-logo-production-eye: var(--openbot-logo-eye);
 

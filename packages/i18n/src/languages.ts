@@ -1,4 +1,5 @@
 import { APP_LANGUAGES, type AppLanguage } from "@openbot/contracts/app-language";
+import { isEnabledLocale } from "./locale";
 
 export interface AppLanguageOption {
   readonly id: AppLanguage;
@@ -12,6 +13,7 @@ const LABELS: Record<AppLanguage, AppLanguageOption> = {
   de: { id: "de", label: "Deutsch", lang: "de" },
   es: { id: "es", label: "Español", lang: "es" },
   en: { id: "en", label: "English", lang: "en" },
+  th: { id: "th", label: "ไทย", lang: "th" },
   fr: { id: "fr", label: "Français", lang: "fr" },
   he: { id: "he", label: "עברית", lang: "he" },
   it: { id: "it", label: "Italiano", lang: "it" },
@@ -25,7 +27,9 @@ const LABELS: Record<AppLanguage, AppLanguageOption> = {
   zh: { id: "zh", label: "简体中文", lang: "zh-CN" },
 };
 
-export const APP_LANGUAGE_OPTIONS: readonly AppLanguageOption[] = APP_LANGUAGES.map((id) => LABELS[id]);
+export const APP_LANGUAGE_OPTIONS: readonly AppLanguageOption[] = APP_LANGUAGES.filter(
+  (id) => id === "system" || isEnabledLocale(id),
+).map((id) => LABELS[id]);
 
 export function appLanguageOption(id: AppLanguage): AppLanguageOption {
   return LABELS[id] ?? LABELS.system;

@@ -16,6 +16,10 @@ interface LocaleCatalogs {
 type LoadableLocale = Exclude<TranslatedLocale, "en">;
 
 const loaders: Record<LoadableLocale, () => Promise<LocaleCatalogs>> = {
+  th: () =>
+    Promise.all([import("./messages/th/index"), import("./messages/th/source"), import("./messages/th/format")]).then(
+      ([app, source, format]) => ({ app: app.th, source: source.source, format: format.messages }),
+    ),
   ar: () =>
     Promise.all([import("./messages/ar/index"), import("./messages/ar/source"), import("./messages/ar/format")]).then(
       ([app, source, format]) => ({ app: app.ar, source: source.source, format: format.messages }),

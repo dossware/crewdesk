@@ -47,7 +47,8 @@ const UNCERTAIN_EMAIL_DELIVERY_ISSUES = new Set([
   "email_delivery_unknown",
 ]);
 
-const PRODUCT_NAME = "OpenBot";
+const PRODUCT_NAME = "crewdesk";
+const PRODUCT_TAGLINE = "ARISE";
 const EMAIL_PLACEHOLDER = "you@example.com";
 const EMAIL_MARKER = "\u0000";
 
@@ -415,7 +416,10 @@ export function AccountLogin(props: AccountLoginProps) {
       <div class="account-login-shell">
         <header class="account-login-brand-lockup">
           <AppLogo variant={props.variant} animation="blink" interactive class="account-login-logo" />
-          <span class="account-login-wordmark">{PRODUCT_NAME}</span>
+          <span class="account-login-brand-text">
+            <span class="account-login-wordmark">{PRODUCT_NAME}</span>
+            <span class="account-login-tagline">{PRODUCT_TAGLINE}</span>
+          </span>
         </header>
 
         <section

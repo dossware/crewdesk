@@ -19,7 +19,7 @@ interface WheelEntry {
   option: AppLanguageOption;
 }
 
-const PRODUCT_NAME = "OpenBot";
+const PRODUCT_NAME = "crewdesk";
 const TITLE_ID = "language-wheel-title";
 
 const WHEEL: readonly WheelEntry[] = APP_LANGUAGE_OPTIONS.flatMap((option) => {
@@ -29,6 +29,7 @@ const WHEEL: readonly WheelEntry[] = APP_LANGUAGE_OPTIONS.flatMap((option) => {
 
 const FLAG_REGION: Record<TranslatedLocale, string> = {
   en: "US",
+  th: "TH",
   ar: "SA",
   de: "DE",
   es: "ES",

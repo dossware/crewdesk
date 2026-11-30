@@ -69,7 +69,7 @@ export function LandingFooter() {
               aria-label={chrome().text.home}
             >
               <AppLogo variant="production" class="landing-footer-logo" />
-              <span>OpenBot</span>
+              <span>crewdesk</span>
             </Link>
 
             <p class="landing-footer-description">{text().description}</p>

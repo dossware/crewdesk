@@ -1,6 +1,7 @@
 export const APP_LANGUAGES = [
   "system",
   "en",
+  "th",
   "ar",
   "de",
   "es",

@@ -1,4 +1,10 @@
-import { APP_LOGO_CORNER, APP_LOGO_EYE_POINTS, APP_LOGO_SIZE } from "@openbot/brand/app-logo-shape";
+import {
+  APP_LOGO_CORNER,
+  APP_LOGO_CROWN_PATH,
+  APP_LOGO_MARK_PATH,
+  APP_LOGO_SIZE,
+  APP_LOGO_WISP_PATHS,
+} from "@openbot/brand/app-logo-shape";
 
 const HUB = -1;
 
@@ -780,25 +786,22 @@ function drawNetwork(
     if (node.avatar === HUB) {
       const side = radius * 2;
       const unit = side / APP_LOGO_SIZE;
-      context.fillStyle = assets.colors.hub;
+      context.save();
+      context.translate(x - radius, y - radius);
+      context.scale(unit, unit);
+      context.fillStyle = assets.colors.hubEye;
       context.beginPath();
-      context.roundRect(x - radius, y - radius, side, side, APP_LOGO_CORNER * unit);
+      context.roundRect(0, 0, APP_LOGO_SIZE, APP_LOGO_SIZE, APP_LOGO_CORNER);
       context.fill();
-      context.strokeStyle = assets.colors.hubEye;
-      context.lineWidth = 9.5 * unit;
+      context.fillStyle = assets.colors.hub;
+      context.fill(new Path2D(APP_LOGO_MARK_PATH));
+      context.fill(new Path2D(APP_LOGO_CROWN_PATH));
+      context.strokeStyle = assets.colors.hub;
+      context.globalAlpha *= 0.48;
+      context.lineWidth = 2.8;
       context.lineCap = "round";
-      context.lineJoin = "round";
-      for (const points of [APP_LOGO_EYE_POINTS.left, APP_LOGO_EYE_POINTS.right]) {
-        const values = points.split(" ").map(Number);
-        context.beginPath();
-        for (let index = 0; index < values.length; index += 2) {
-          const px = x - radius + (values[index] ?? 0) * unit;
-          const py = y - radius + (values[index + 1] ?? 0) * unit;
-          if (index === 0) context.moveTo(px, py);
-          else context.lineTo(px, py);
-        }
-        context.stroke();
-      }
+      for (const d of APP_LOGO_WISP_PATHS) context.stroke(new Path2D(d));
+      context.restore();
     } else {
       const image = assets.avatars[node.avatar];
       if (image) {

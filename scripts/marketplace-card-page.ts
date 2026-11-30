@@ -1,5 +1,12 @@
 import { BloubBot } from "@norbert_bodziony/bloub";
-import { APP_LOGO_CORNER, APP_LOGO_EYE_POINTS, APP_LOGO_SIZE } from "@openbot/brand/app-logo-shape";
+import {
+  APP_LOGO_CORNER,
+  APP_LOGO_CROWN_PATH,
+  APP_LOGO_MARK_PATH,
+  APP_LOGO_SIZE,
+  APP_LOGO_TILE_HEX,
+  APP_LOGO_WISP_PATHS,
+} from "@openbot/brand/app-logo-shape";
 import { bloubAvatarProfile } from "@openbot/brand/bloub-avatar";
 import type { AvatarHue } from "@openbot/contracts/ipc";
 import { render } from "@solidjs/web";
@@ -29,8 +36,8 @@ const FONT_FAMILY = '"Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe
 const CANVAS = "#1a1a1a";
 const PRIMARY = "#ffffff";
 const SECONDARY = "#dcdcdc";
-const LOGO_BACKGROUND = "#d6adf2";
-const LOGO_EYE = "#040007";
+const LOGO_BACKGROUND = APP_LOGO_TILE_HEX;
+const LOGO_MARK = "#7c3aed";
 
 const AVATAR = { x: 24, y: (HEIGHT - 540) / 2, size: 540 };
 const BRAND = { x: 590, y: 96, logo: 48, gap: 14, font: 32 };
@@ -148,7 +155,7 @@ function drawBrand(context: CanvasRenderingContext2D): void {
   const metrics = context.measureText("OpenBot");
   const textHeight = metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent;
   const baseline = BRAND.y + (BRAND.logo - textHeight) / 2 + metrics.fontBoundingBoxAscent;
-  context.fillText("OpenBot", BRAND.x + BRAND.logo + BRAND.gap, baseline);
+  context.fillText("crewdesk", BRAND.x + BRAND.logo + BRAND.gap, baseline);
 }
 
 function drawLogo(context: CanvasRenderingContext2D, x: number, y: number, size: number): void {
@@ -160,18 +167,15 @@ function drawLogo(context: CanvasRenderingContext2D, x: number, y: number, size:
   context.fillStyle = LOGO_BACKGROUND;
   context.fill();
   context.clip();
-  context.strokeStyle = LOGO_EYE;
-  context.lineWidth = 9.5;
+  context.fillStyle = LOGO_MARK;
+  context.fill(new Path2D(APP_LOGO_MARK_PATH));
+  context.fill(new Path2D(APP_LOGO_CROWN_PATH));
+  context.strokeStyle = LOGO_MARK;
+  context.globalAlpha = 0.48;
+  context.lineWidth = 2.8;
   context.lineCap = "round";
-  context.lineJoin = "round";
-  for (const points of [APP_LOGO_EYE_POINTS.left, APP_LOGO_EYE_POINTS.right]) {
-    const values = points.split(/\s+/u).map(Number);
-    context.beginPath();
-    for (let index = 0; index + 1 < values.length; index += 2) {
-      context.lineTo(values[index] ?? 0, values[index + 1] ?? 0);
-    }
-    context.stroke();
-  }
+  for (const d of APP_LOGO_WISP_PATHS) context.stroke(new Path2D(d));
+  context.globalAlpha = 1;
   context.restore();
 }
 

@@ -3,6 +3,7 @@ import type { HourCycle } from "@openbot/contracts/ipc";
 
 export const TRANSLATED_LOCALES = [
   "en",
+  "th",
   "ar",
   "de",
   "es",
@@ -21,16 +22,24 @@ export const TRANSLATED_LOCALES = [
 
 export type TranslatedLocale = (typeof TRANSLATED_LOCALES)[number];
 
-function isTranslatedLocale(value: string): value is TranslatedLocale {
-  return TRANSLATED_LOCALES.some((locale) => locale === value);
+/**
+ * Locales offered in language pickers and used for auto-detect.
+ * Keep other catalogs in TRANSLATED_LOCALES so they can be re-enabled here later.
+ */
+export const ENABLED_LOCALES = ["en", "th"] as const;
+
+export type EnabledLocale = (typeof ENABLED_LOCALES)[number];
+
+export function isEnabledLocale(value: string): value is EnabledLocale {
+  return ENABLED_LOCALES.some((locale) => locale === value);
 }
 
 export function resolveLocale(language: AppLanguage, systemLocale: string): TranslatedLocale {
   if (language !== "system") {
-    return isTranslatedLocale(language) ? language : "en";
+    return isEnabledLocale(language) ? language : "en";
   }
   const subtag = systemLocale.split("-")[0]?.toLowerCase() ?? "";
-  return isTranslatedLocale(subtag) ? subtag : "en";
+  return isEnabledLocale(subtag) ? subtag : "en";
 }
 
 export function formatLocale(language: AppLanguage, systemLocale: string, hourCycle?: HourCycle): string {

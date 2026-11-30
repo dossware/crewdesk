@@ -19,6 +19,7 @@ import { releaseVersion } from "./whats-new-history";
 import notesUrl from "./whats-new-releases.json?url&no-inline";
 
 const TRANSLATED_NOTES_URLS: Record<Exclude<TranslatedLocale, "en">, string> = {
+  th: notesUrl,
   ar: arUrl,
   de: deUrl,
   es: esUrl,

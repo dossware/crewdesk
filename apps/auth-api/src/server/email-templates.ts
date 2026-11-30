@@ -1,6 +1,6 @@
 import type { BillingCurrency, BillingPlanId } from "@openbot/contracts/billing";
 import { LICENSE_DEVICES_PER_USER, type LicensePlan, type LicenseTier } from "@openbot/contracts/license";
-import { OPENBOT_DOWNLOAD_PAGE_LINKS, OPENBOT_LINKS } from "../lib/landing-links";
+import { OPENBOT_LINKS } from "../lib/landing-links";
 
 export interface RenderedEmail {
   subject: string;
@@ -87,7 +87,7 @@ function webAppUrl(): string {
 }
 
 function downloadUrl(): string {
-  return `${siteUrl}${OPENBOT_DOWNLOAD_PAGE_LINKS.hub}`;
+  return "https://github.com/dossware/crewdesk/releases";
 }
 
 function pricingUrl(): string {
@@ -101,7 +101,7 @@ function logoUrl(): string {
 function footerLinkList(): readonly { label: string; href: string }[] {
   if (siteUrl !== UPSTREAM_SITE_URL) return [{ label: new URL(siteUrl).host, href: siteUrl }];
   return [
-    { label: "openbot.run", href: siteUrl },
+    { label: "crewdesk", href: siteUrl },
     { label: "X", href: OPENBOT_LINKS.x },
     { label: "GitHub", href: OPENBOT_LINKS.repository },
   ];
@@ -125,14 +125,14 @@ const COLOR = {
 
 export function renderSignInCodeEmail(input: SignInCodeEmailInput): RenderedEmail {
   const minutes = `${input.expiresInMinutes} minute${input.expiresInMinutes === 1 ? "" : "s"}`;
-  const subject = "Your OpenBot sign-in code";
-  const preheader = `${input.code} is your OpenBot sign-in code. It expires in ${minutes}.`;
+  const subject = "Your crewdesk sign-in code";
+  const preheader = `${input.code} is your crewdesk sign-in code. It expires in ${minutes}.`;
   const footer = "If you did not request this code, you can ignore this email. Nobody can sign in without it.";
   return {
     subject,
     preheader,
     text: textBody(
-      ["Use this code to sign in to OpenBot:", "", input.code, "", `This code expires in ${minutes} and works once.`],
+      ["Use this code to sign in to crewdesk:", "", input.code, "", `This code expires in ${minutes} and works once.`],
       footer,
     ),
     html: renderLayout({
@@ -140,7 +140,7 @@ export function renderSignInCodeEmail(input: SignInCodeEmailInput): RenderedEmai
       preheader,
       body: [
         heading("Your sign-in code"),
-        paragraph("Enter this code in OpenBot to finish signing in."),
+        paragraph("Enter this code in crewdesk to finish signing in."),
         codeBlock(input.code),
         paragraph(`The code expires in ${minutes} and works once.`, { muted: true, last: true }),
       ].join(""),
@@ -152,7 +152,7 @@ export function renderSignInCodeEmail(input: SignInCodeEmailInput): RenderedEmai
 export function renderTeamInviteEmail(input: TeamInviteEmailInput): RenderedEmail {
   const serverName = input.serverName.trim();
   const access = input.role === "admin" ? "Admin" : "Member";
-  const subject = `Join ${serverName} on OpenBot`;
+  const subject = `Join ${serverName} on crewdesk`;
   const preheader = `${input.inviterEmail} invited you to join ${serverName}.`;
   const footer = "If you did not expect this invitation, you can ignore this email.";
   return {
@@ -160,7 +160,7 @@ export function renderTeamInviteEmail(input: TeamInviteEmailInput): RenderedEmai
     preheader,
     text: textBody(
       [
-        `${input.inviterEmail} invited you to join ${serverName} on OpenBot.`,
+        `${input.inviterEmail} invited you to join ${serverName} on crewdesk.`,
         "",
         `Access: ${access}`,
         "",
@@ -177,7 +177,7 @@ export function renderTeamInviteEmail(input: TeamInviteEmailInput): RenderedEmai
       body: [
         heading(`Join ${escapeHtml(serverName)}`),
         paragraph(
-          `<strong style="color:${COLOR.text};font-weight:600;">${escapeHtml(input.inviterEmail)}</strong> invited you to a team on OpenBot.`,
+          `<strong style="color:${COLOR.text};font-weight:600;">${escapeHtml(input.inviterEmail)}</strong> invited you to a team on crewdesk.`,
         ),
         detailRow("Access", access),
         button("Accept invitation", input.inviteUrl),
@@ -193,7 +193,7 @@ export function renderTeamInviteEmail(input: TeamInviteEmailInput): RenderedEmai
 
 export function renderOwnerTransferEmail(input: OwnerTransferEmailInput): RenderedEmail {
   const serverName = input.serverName.trim();
-  const subject = `Take ownership of ${serverName} on OpenBot`;
+  const subject = `Take ownership of ${serverName} on crewdesk`;
   const preheader = `${input.fromEmail} wants to make you the owner of ${serverName}.`;
   const footer = "If you did not expect this email, you can ignore it. Nothing changes until you accept.";
   return {
@@ -201,12 +201,12 @@ export function renderOwnerTransferEmail(input: OwnerTransferEmailInput): Render
     preheader,
     text: textBody(
       [
-        `${input.fromEmail} wants to make you the owner of ${serverName} on OpenBot.`,
+        `${input.fromEmail} wants to make you the owner of ${serverName} on crewdesk.`,
         "",
-        "Open OpenBot and sign in with this email address to accept or decline:",
+        "Open crewdesk and sign in with this email address to accept or decline:",
         input.appUrl,
         "",
-        "When you accept, the server and its agents, routines and data become yours, and the previous owner loses access. Anyone who can still sign in to the computer that runs the server can use your OpenBot account, so change its passwords and SSH keys. The request expires after 7 days.",
+        "When you accept, the server and its agents, routines and data become yours, and the previous owner loses access. Anyone who can still sign in to the computer that runs the server can use your crewdesk account, so change its passwords and SSH keys. The request expires after 7 days.",
       ],
       footer,
     ),
@@ -216,12 +216,12 @@ export function renderOwnerTransferEmail(input: OwnerTransferEmailInput): Render
       body: [
         heading(`Take ownership of ${escapeHtml(serverName)}`),
         paragraph(
-          `<strong style="color:${COLOR.text};font-weight:600;">${escapeHtml(input.fromEmail)}</strong> wants to make you the owner of a server on OpenBot.`,
+          `<strong style="color:${COLOR.text};font-weight:600;">${escapeHtml(input.fromEmail)}</strong> wants to make you the owner of a server on crewdesk.`,
         ),
         paragraph(
-          "When you accept, the server and its agents, routines and data become yours, and the previous owner loses access. Anyone who can still sign in to the computer that runs the server can use your OpenBot account, so change its passwords and SSH keys.",
+          "When you accept, the server and its agents, routines and data become yours, and the previous owner loses access. Anyone who can still sign in to the computer that runs the server can use your crewdesk account, so change its passwords and SSH keys.",
         ),
-        button("Open OpenBot", input.appUrl),
+        button("Open crewdesk", input.appUrl),
         paragraph("Sign in with this email address to accept or decline. The request expires after 7 days.", {
           muted: true,
         }),
@@ -268,20 +268,20 @@ export function renderContactMessageEmail(input: ContactMessageEmailInput): Rend
 export function renderWelcomeEmail(input: WelcomeEmailInput): RenderedEmail {
   const serverName = input.serverName.trim();
   const planName = PLAN_NAMES[input.plan];
-  const subject = "Welcome to OpenBot!";
-  const thanks = "Thank you for choosing OpenBot to build and run your AI Coworkers.";
+  const subject = "Welcome to crewdesk!";
+  const thanks = "Thank you for choosing crewdesk to build and run your AI Coworkers.";
   const reachOut =
     "I just wanted to personally say hello and let you know that if you run into any issues or have any feedback or suggestions - feel free to reach out to me directly by replying to this email.";
   const feedback =
     "Every piece of feedback is incredibly valuable to us. We ship updates almost every day, and your feedback shapes what comes next.";
-  const footer = "You receive this email because you started an OpenBot subscription.";
+  const footer = "You receive this email because you started an crewdesk subscription.";
   return {
     subject,
     preheader: thanks,
     text: textBody(
       [
         "Hi,",
-        "Welcome to OpenBot!",
+        "Welcome to crewdesk!",
         thanks,
         "",
         `Plan: ${planName}`,
@@ -301,7 +301,7 @@ export function renderWelcomeEmail(input: WelcomeEmailInput): RenderedEmail {
       title: subject,
       preheader: thanks,
       body: [
-        heading("Welcome to OpenBot!", { gap: 16 }),
+        heading("Welcome to crewdesk!", { gap: 16 }),
         paragraph("Hi,", { gap: 16 }),
         paragraph(thanks, { gap: 16 }),
         detailRows([
@@ -332,16 +332,16 @@ export function renderLicenseEmail(input: LicenseEmailInput): RenderedEmail {
 function renderLicenseWelcome(input: LicenseWelcomeEmailInput): RenderedEmail {
   const tierName = LICENSE_TIER_NAMES[input.plan.tier];
   const seats = `${input.users} seat${input.users === 1 ? "" : "s"}`;
-  const subject = `Your OpenBot ${tierName} license is active`;
-  const preheader = `Thank you for buying OpenBot. Your license covers ${seats}.`;
-  const active = "Your license is active. You can use OpenBot for work now.";
+  const subject = `Your crewdesk ${tierName} license is active`;
+  const preheader = `Thank you for buying crewdesk. Your license covers ${seats}.`;
+  const active = "Your license is active. You can use crewdesk for work now.";
   const team =
     input.plan.tier === "team"
       ? "Invite your teammates from your server’s Members settings. The license counts each person once."
       : "Your license covers you. Change to the Team license when you invite teammates.";
-  const devices = `Each user can use OpenBot on up to ${LICENSE_DEVICES_PER_USER} devices.`;
+  const devices = `Each user can use crewdesk on up to ${LICENSE_DEVICES_PER_USER} devices.`;
   const reply = "If something does not work, or you have an idea, reply to this email. I read every reply.";
-  const footer = "You receive this email because you bought an OpenBot license.";
+  const footer = "You receive this email because you bought an crewdesk license.";
   const rows = licenseRows(input.plan, input.users);
   if (input.amount !== null)
     rows.push(["Price", `${formatAmount(input.amount, input.currency)} / ${input.plan.interval}`]);
@@ -353,14 +353,14 @@ function renderLicenseWelcome(input: LicenseWelcomeEmailInput): RenderedEmail {
       [
         "Hi,",
         "",
-        "Thank you for buying OpenBot.",
+        "Thank you for buying crewdesk.",
         active,
         "",
         ...rows.map(([label, value]) => `${label}: ${value}`),
         "",
         team,
         devices,
-        `Download OpenBot: ${downloadUrl()}`,
+        `Download crewdesk: ${downloadUrl()}`,
         "",
         reply,
         ...SIGNATURE_TEXT,
@@ -371,12 +371,12 @@ function renderLicenseWelcome(input: LicenseWelcomeEmailInput): RenderedEmail {
       title: subject,
       preheader,
       body: [
-        heading("Thank you for buying OpenBot", { gap: 16 }),
+        heading("Thank you for buying crewdesk", { gap: 16 }),
         paragraph("Hi,", { gap: 16 }),
         paragraph(active, { gap: 16 }),
         detailRows(rows),
         paragraph(`${escapeHtml(team)} ${devices}`, { gap: 16 }),
-        button("Download OpenBot", downloadUrl()),
+        button("Download crewdesk", downloadUrl()),
         paragraph(reply, { gap: 24 }),
         SIGNATURE_HTML,
       ].join(""),
@@ -387,20 +387,20 @@ function renderLicenseWelcome(input: LicenseWelcomeEmailInput): RenderedEmail {
 
 function renderLicensePaymentFailed(input: LicensePaymentFailedEmailInput): RenderedEmail {
   const tierName = LICENSE_TIER_NAMES[input.plan.tier];
-  const subject = `Payment failed for your OpenBot ${tierName} license`;
+  const subject = `Payment failed for your crewdesk ${tierName} license`;
   const preheader = "Pay the invoice to keep your license active.";
-  const failed = "The payment for your OpenBot license did not go through.";
+  const failed = "The payment for your crewdesk license did not go through.";
   const retry =
     input.nextAttemptAt === null
       ? "This was the last try. If the invoice stays unpaid, your license ends."
       : `Your license stays active while we try again on ${formatDate(input.nextAttemptAt)}. If no payment goes through, your license ends.`;
   const action = input.invoiceUrl
     ? "Pay the invoice now. You can use a different card."
-    : "Open Billing in the OpenBot settings to pay the invoice.";
-  const buttonLabel = input.invoiceUrl ? "Pay the invoice" : "Open OpenBot";
+    : "Open Billing in the crewdesk settings to pay the invoice.";
+  const buttonLabel = input.invoiceUrl ? "Pay the invoice" : "Open crewdesk";
   const url = input.invoiceUrl ?? webAppUrl();
   const reply = "If you have a question, reply to this email.";
-  const footer = "You receive this email because you have an OpenBot license.";
+  const footer = "You receive this email because you have an crewdesk license.";
   const rows = licenseRows(input.plan, input.users);
   rows.push(["Amount due", formatAmount(input.amount, input.currency)]);
   if (input.nextAttemptAt !== null) rows.push(["Next try", formatDate(input.nextAttemptAt)]);
@@ -444,16 +444,16 @@ function renderLicensePaymentFailed(input: LicensePaymentFailedEmailInput): Rend
 
 function renderLicenseEnded(input: LicenseEndedEmailInput): RenderedEmail {
   const tierName = LICENSE_TIER_NAMES[input.plan.tier];
-  const subject = `Your OpenBot ${tierName} license has ended`;
+  const subject = `Your crewdesk ${tierName} license has ended`;
   const ended =
     input.reason === "unpaid"
-      ? "We could not take the payment for your OpenBot license, so it has ended."
-      : "Your OpenBot license was canceled, and it has ended.";
+      ? "We could not take the payment for your crewdesk license, so it has ended."
+      : "Your crewdesk license was canceled, and it has ended.";
   const preheader = ended;
   const data = "Your workspaces, chats, and files stay on your computer.";
-  const again = "To use OpenBot for work again, buy a new license at any time.";
+  const again = "To use crewdesk for work again, buy a new license at any time.";
   const reply = "If this is a mistake, or you have a question, reply to this email.";
-  const footer = "You receive this email because you had an OpenBot license.";
+  const footer = "You receive this email because you had an crewdesk license.";
   const rows = licenseRows(input.plan, input.users);
   return {
     subject,
@@ -518,7 +518,7 @@ function textBody(lines: string[], footer: string): string {
     footer,
     "",
     "-- ",
-    `OpenBot · ${siteUrl}`,
+    `crewdesk · ${siteUrl}`,
     footerLinkList()
       .slice(1)
       .map((link) => `${link.label}: ${link.href}`)
@@ -585,7 +585,7 @@ function renderLayout(input: LayoutInput): string {
         <tr>
           <td style="padding:0 4px 20px;">
             <a href="${siteUrl}" style="text-decoration:none;">
-              <img src="${logoUrl()}" width="32" height="32" alt="OpenBot" style="display:block;border:0;outline:none;border-radius:8px;font-family:${FONT_STACK};font-size:15px;font-weight:600;line-height:32px;color:${COLOR.text};">
+              <img src="${logoUrl()}" width="32" height="32" alt="crewdesk" style="display:block;border:0;outline:none;border-radius:8px;font-family:${FONT_STACK};font-size:15px;font-weight:600;line-height:32px;color:${COLOR.text};">
             </a>
           </td>
         </tr>

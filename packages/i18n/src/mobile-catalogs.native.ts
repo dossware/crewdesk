@@ -6,6 +6,10 @@ export function mobileCatalog(locale: TranslatedLocale): PartialTranslation<AppM
   switch (locale) {
     case "en":
       return enMobile;
+    case "th": {
+      const catalog: typeof import("./messages/th/mobile") = require("./messages/th/mobile");
+      return catalog.thMobile;
+    }
     case "de": {
       const catalog: typeof import("./messages/de/mobile") = require("./messages/de/mobile");
       return catalog.deMobile;

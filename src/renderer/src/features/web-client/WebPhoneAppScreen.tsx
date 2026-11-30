@@ -7,9 +7,8 @@ import { IOS_APP_STORE_URL } from "@openbot/ui/features/mobile-app/ios-app-store
 import { useText } from "@openbot/ui/text";
 import { For } from "solid-js";
 
-const PRODUCT_NAME = "OpenBot";
+const PRODUCT_NAME = "crewdesk";
 const STORAGE_KEY = "openbot.web.phoneBrowser";
-const PHONE_QUERY = "(pointer: coarse) and (max-width: 720px), (pointer: coarse) and (max-height: 500px)";
 
 interface StoreLink {
   platform: MobilePlatformLogoVariant;
@@ -23,12 +22,8 @@ const STORES: Record<MobilePlatformLogoVariant, StoreLink> = {
 };
 
 export function phoneAppScreenWanted(): boolean {
-  if (!window.matchMedia?.(PHONE_QUERY).matches) return false;
-  try {
-    return window.localStorage.getItem(STORAGE_KEY) !== "1";
-  } catch {
-    return true;
-  }
+  // The self-hosted web client goes straight to the app on phones.
+  return false;
 }
 
 function rememberBrowserChoice(): void {

@@ -1,5 +1,11 @@
 import { createEffect, createSignal, flush, onCleanup } from "solid-js";
-import { APP_LOGO_CORNER, APP_LOGO_EYE_POINTS, APP_LOGO_SIZE } from "./app-logo-shape";
+import {
+  APP_LOGO_CORNER,
+  APP_LOGO_CROWN_PATH,
+  APP_LOGO_MARK_PATH,
+  APP_LOGO_SIZE,
+  APP_LOGO_WISP_PATHS,
+} from "./app-logo-shape";
 
 export type AppLogoAnimation = "none" | "blink" | "look-around" | "surprised";
 export type AppLogoVariant = "production" | "dev" | "preview";
@@ -161,7 +167,7 @@ export function AppLogo(props: AppLogoProps) {
       data-variant={props.variant}
       viewBox={`0 0 ${APP_LOGO_SIZE} ${APP_LOGO_SIZE}`}
       aria-hidden={props.interactive ? undefined : "true"}
-      aria-label={props.interactive ? "Animate OpenBot logo" : undefined}
+      aria-label={props.interactive ? "Animate crewdesk logo" : undefined}
       role={props.interactive ? "button" : undefined}
       tabindex={props.interactive ? 0 : undefined}
       onClick={handleClick}
@@ -176,11 +182,15 @@ export function AppLogo(props: AppLogoProps) {
         rx={APP_LOGO_CORNER}
         ry={APP_LOGO_CORNER}
       />
-      <g class="app-logo-eye-motion">
-        <polyline class="app-logo-eye app-logo-eye-left" points={APP_LOGO_EYE_POINTS.left} />
-      </g>
-      <g class="app-logo-eye-motion">
-        <polyline class="app-logo-eye app-logo-eye-right" points={APP_LOGO_EYE_POINTS.right} />
+      <rect class="app-logo-frame" x="3.2" y="3.2" width="233.6" height="233.6" rx="47" ry="47" fill="none" />
+      <g class="app-logo-mark app-logo-eye-motion">
+        <path class="app-logo-letter" d={APP_LOGO_MARK_PATH} />
+        <path class="app-logo-letter" d={APP_LOGO_CROWN_PATH} />
+        <g class="app-logo-wisps">
+          {APP_LOGO_WISP_PATHS.map((d) => (
+            <path d={d} />
+          ))}
+        </g>
       </g>
     </svg>
   );

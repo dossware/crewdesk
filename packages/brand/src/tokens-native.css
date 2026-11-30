@@ -72,8 +72,8 @@
   @variant dark {
     /* biome-ignore lint/suspicious/noDuplicateCustomProperties: Theme variants intentionally share semantic token names. */
     --openbot-bg-canvas: #1a1a1a;
-    --openbot-bg-native-canvas: #141414;
-    --openbot-bg-native-sidebar: #141414;
+    --openbot-bg-native-canvas: #07070c;
+    --openbot-bg-native-sidebar: #07070c;
     --openbot-bg-sidebar: #1a1a1a;
     --openbot-bg-surface: #212121;
     --openbot-bg-surface-raised: #242424;
@@ -112,7 +112,7 @@
     --openbot-shadow-overlay: 0 12px 32px rgba(0, 0, 0, 0.48);
     --openbot-tracking-tight: -0.1px;
     --openbot-tracking-wide: 0.02em;
-    --openbot-bg-sheet: #141414;
+    --openbot-bg-sheet: #07070c;
     --openbot-bg-grouped: #212121;
     --openbot-text-grouped-secondary: #96969b;
     --openbot-border-grouped: #333335;
