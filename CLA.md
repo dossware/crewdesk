@@ -1,5 +1,10 @@
 # OpenBot Contributor License Agreement
 
+> [!NOTE]
+> This is the upstream OpenBot project's contributor agreement, kept for reference. It applies to
+> contributions to [nightly-labs/openbot](https://github.com/nightly-labs/openbot), not to
+> dossware/crewdesk. See [CONTRIBUTING.md](CONTRIBUTING.md) for crewdesk.
+
 Version: 2.0
 
 Date: 2026-11-04

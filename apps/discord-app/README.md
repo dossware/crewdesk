@@ -1,5 +1,10 @@
 # OpenBot Discord app
 
+> [!NOTE]
+> crewdesk inherits this package from the upstream [OpenBot](https://github.com/nightly-labs/openbot)
+> project. The domains, accounts and deployments below (`openbot.run` and others) are the OpenBot
+> project's production setup, not dossware's. See [docs/README.md](../../docs/README.md#naming).
+
 The one OpenBot Discord app. A Discord server installs it through `POST /v2/discord/authorize`, and
 the server (a guild) is linked to the OpenBot server that connected it. People mention @OpenBot in a
 channel, and the Discord Orchestrator agent on that OpenBot server asks the right agent and answers.

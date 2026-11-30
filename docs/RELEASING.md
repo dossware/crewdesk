@@ -1,4 +1,19 @@
-# Releasing OpenBot
+# Releasing
+
+## crewdesk API releases
+
+A crewdesk API release is a GitHub release on [dossware/crewdesk](https://github.com/dossware/crewdesk)
+with a `crewdesk-v<major>.<minor>.<patch>` tag, such as `crewdesk-v0.1.0`. Publishing it starts
+[`.github/workflows/crewdesk-image.yml`](../.github/workflows/crewdesk-image.yml), which tests the API
+against PostgreSQL and pushes `ghcr.io/dossware/crewdesk:<version>`, `:<major>.<minor>` and `:latest`.
+To build an existing tag again, run the workflow by hand with its `tag` input. The `crewdesk-v` prefix
+keeps these tags apart from the desktop `v*.*.*` tags below.
+
+## Desktop app releases (inherited from OpenBot)
+
+> [!NOTE]
+> The rest of this page is the upstream OpenBot release process. In dossware/crewdesk its workflows
+> are disabled, and its signing setup (Apple, Azure, store accounts) belongs to the OpenBot project.
 
 For iOS builds uploaded to TestFlight through GitHub Actions, see
 [the mobile release guide](../apps/mobile/README.md#github-actions-testflight-release). For Android

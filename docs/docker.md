@@ -1,5 +1,11 @@
 # Docker
 
+> [!NOTE]
+> This page is about the upstream OpenBot server image, `ghcr.io/nightly-labs/openbot`, which the
+> OpenBot project publishes. dossware does not publish it. The crewdesk API image is
+> `ghcr.io/dossware/crewdesk`: see [API.md](API.md) and
+> [apps/crewdesk-api](../apps/crewdesk-api/README.md).
+
 The OpenBot image is the Linux release, run as a [self-hosted server](self-hosted-server.md) in a
 container. It is a normal Remote host of your account. You use it from the desktop app, the iPhone
 app or `openbot.run/app`. The image is `ghcr.io/nightly-labs/openbot`, for `linux/amd64` and

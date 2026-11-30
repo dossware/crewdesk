@@ -1,5 +1,13 @@
 # Privacy
 
+> [!NOTE]
+> This is the privacy notice of the upstream [OpenBot](https://github.com/nightly-labs/openbot)
+> project. It describes the desktop app and the OpenBot services (`openbot.run`) that the app
+> connects to, which the OpenBot project runs. dossware does not run those services. The crewdesk API
+> server (`apps/crewdesk-api`) sends no data to outside services: it keeps everything in the
+> PostgreSQL or SQLite store you configure (see [docs/API.md](docs/API.md)). Its `/docs` page loads
+> Redoc from `cdn.redoc.ly` in your browser.
+
 OpenBot is local-first, but it is not offline-only. Agent workspaces, conversations, attachments,
 browser data, and team data stay on the computer that runs OpenBot. The one exception is the
 encrypted copy that the signed-in mobile app keeps of what it shows (see the mobile section below).

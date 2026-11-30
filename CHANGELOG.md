@@ -1,8 +1,13 @@
 # Changelog
 
-All notable changes to OpenBot will be documented here. The project follows
+Changes to the crewdesk desktop app are documented here. The project follows
 [Semantic Versioning](https://semver.org/). Notes for the next release are in
 [`changelog.d/`](changelog.d/README.md).
+
+crewdesk API releases (`crewdesk-v*` tags) are listed on
+[GitHub Releases](https://github.com/dossware/crewdesk/releases). The versions below, up to and
+including 0.81.2, are the release history of the upstream
+[OpenBot](https://github.com/nightly-labs/openbot) desktop app that crewdesk is based on.
 
 ## [Unreleased]
 

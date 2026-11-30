@@ -1,4 +1,7 @@
-# Troubleshooting OpenBot
+# Troubleshooting the crewdesk desktop app
+
+The crewdesk desktop app is OpenBot, so the app, its windows, folders and settings still use the
+OpenBot name. For the crewdesk API, see [API.md](API.md) and [SUPPORT.md](../SUPPORT.md).
 
 ## OpenBot says agent CLI setup is required
 
@@ -369,14 +372,14 @@ are independent and are not removed with OpenBot.
 
 ## Report a problem
 
-Use the [bug report form](https://github.com/nightly-labs/openbot/issues/new?template=bug_report.yml)
+Use the [bug report form](https://github.com/dossware/crewdesk/issues/new?template=bug_report.yml)
 for reproducible bugs. It asks for the platform, the OpenBot version (Settings → Updates on the
 desktop), the operating system and hardware, the provider and its CLI version, the steps, and the
 expected and actual results. When a provider row shows an error, select **Copy diagnostics** in its
 menu and paste the result into the form.
 
 For a problem in the iPhone or Android app, use the
-[mobile app bug report form](https://github.com/nightly-labs/openbot/issues/new?template=mobile_bug_report.yml).
+[mobile app bug report form](https://github.com/dossware/crewdesk/issues/new?template=mobile_bug_report.yml).
 It asks for the full app version line from Settings → About. Settings → Support → **Save log file**
 makes a log that you can attach. Attach it for a connection or network problem: we will most
 probably close such a report without it.

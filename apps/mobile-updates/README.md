@@ -1,5 +1,10 @@
 # OpenBot mobile update server
 
+> [!NOTE]
+> crewdesk inherits this package from the upstream [OpenBot](https://github.com/nightly-labs/openbot)
+> project. The domains, accounts and deployments below (`openbot.run` and others) are the OpenBot
+> project's production setup, not dossware's. See [docs/README.md](../../docs/README.md#naming).
+
 This Worker gives the mobile app its over-the-air updates at `https://updates.openbot.run`. It
 answers the [Expo Updates protocol](https://docs.expo.dev/technical-specs/expo-updates-1/), version
 1, for the `expo-updates` client in each store binary. It replaces EAS Update: the binaries name
