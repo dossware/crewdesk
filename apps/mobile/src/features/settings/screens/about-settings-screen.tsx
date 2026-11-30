@@ -13,7 +13,7 @@ import {
 import { nativeBuildVersion } from "@/shared/lib/native-application";
 import { useText } from "@/shared/lib/text";
 
-const PRODUCT_NAME = "crewdesk";
+const PRODUCT_NAME = "Agents";
 
 export function AboutSettingsScreen() {
   const { t } = useText();

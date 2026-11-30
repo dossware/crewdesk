@@ -23,9 +23,6 @@ const AVATAR_PRESET_LABEL = {
   brown: "agent.color.brown",
   sand: "agent.color.sand",
   grey: "agent.color.grey",
-  electric: "agent.color.cyan",
-  steel: "agent.color.grey",
-  crimson: "agent.color.red",
 } as const satisfies Record<AvatarColorPresetId, AppTextKey>;
 
 export function avatarColorChoiceLabel(choice: AvatarColorChoice): AppTextKey {

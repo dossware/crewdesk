@@ -1,13 +1,13 @@
 {
   "id": "/",
-  "name": "crewdesk",
-  "short_name": "crewdesk",
-  "description": "Run a team of AI agents on your own computer, with chats and files that stay with you.",
+  "name": "Agents",
+  "short_name": "Agents",
+  "description": "Run Codex and Claude side by side as persistent AI teammates, each with its own workspace, queue, and context.",
   "start_url": "/app",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#0b0d12",
-  "theme_color": "#0b0d12",
+  "background_color": "#1a1a1a",
+  "theme_color": "#1a1a1a",
   "icons": [
     {
       "src": "/icon-192x192.png",

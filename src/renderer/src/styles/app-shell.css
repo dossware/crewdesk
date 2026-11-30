@@ -2665,8 +2665,6 @@ textarea {
   border-radius: var(--openbot-radius-pill);
   color: currentColor;
   overflow: visible;
-  filter: drop-shadow(0 3px 5px color-mix(in srgb, var(--agent-avatar-glow-color, transparent) 42%, transparent))
-    drop-shadow(0 0 8px color-mix(in srgb, var(--agent-avatar-glow-color, transparent) 28%, transparent));
 }
 
 .agent-avatar > svg {

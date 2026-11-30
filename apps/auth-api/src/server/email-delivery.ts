@@ -244,7 +244,7 @@ const sendThroughCloudflare = Effect.fn("EmailDelivery.cloudflare")(function* (
   yield* Effect.tryPromise({
     try: () =>
       binding.send({
-        from: { name: "crewdesk", email: from },
+        from: { name: "OpenBot", email: from },
         to: message.email,
         ...(message.replyTo ? { replyTo: message.replyTo } : {}),
         subject,

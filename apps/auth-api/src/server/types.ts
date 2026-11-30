@@ -61,6 +61,10 @@ export interface WorkerBindings {
   STORE_REVIEW_EMAIL?: string;
   STORE_REVIEW_CODE?: string;
   SITE_REPORT_HASH_SECRET?: string;
+  /** Self-hosted workspace: AES key material for provider API keys. */
+  WORKSPACE_KEY_SECRET?: string;
+  /** Test-only: origin that replaces provider API hosts. */
+  WORKSPACE_PROVIDER_BASE_URL?: string;
   COMPANY_SIGN_IN_SECRET?: string;
   HOSTED_ARCHIVE_KEY_SECRET?: string;
   B2_WORKER_KEY_ID_EU?: string;

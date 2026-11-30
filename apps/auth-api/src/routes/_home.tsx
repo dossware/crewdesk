@@ -1,4 +1,4 @@
-import { createFileRoute, Outlet, useMatch } from "@tanstack/solid-router";
+import { createFileRoute, Outlet, redirect, useMatch } from "@tanstack/solid-router";
 import { Show } from "solid-js";
 import { LandingPage } from "../components/landing/LandingPage";
 import { ReferralPage } from "../components/landing/ReferralPage";
@@ -23,6 +23,9 @@ const PAGE_ROUTES = [
 ] as const;
 
 export const Route = createFileRoute("/_home")({
+  beforeLoad: () => {
+    throw redirect({ to: "/app" });
+  },
   validateSearch: referralSearch,
   loaderDeps: ({ search }) => ({ ref: search.ref }),
   loader: ({ deps }) => loadReferralLanding(deps.ref),

@@ -3,7 +3,7 @@ import { defineMessages } from "../../../message";
 export const messages = defineMessages("mobile.chat", {
   "mobile.chat.dictation.microphoneOffTitle": "Microphone access is off",
   "mobile.chat.dictation.microphoneOffMessage":
-    "To dictate a message, allow crewdesk to use the microphone and speech recognition in Settings.",
+    "To dictate a message, allow Agents to use the microphone and speech recognition in Settings.",
   "mobile.chat.dictation.stopped": "Dictation stopped",
   "mobile.chat.dictation.tryAgain": "Try again.",
   "mobile.chat.dictation.unavailable": "Dictation is not available",
@@ -151,7 +151,7 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.attachment.downloadStopped": "The download stopped. It starts again when the server is connected.",
   "mobile.chat.attachment.openFailed": "Could not open attachment",
   "mobile.chat.attachment.photosNeedUpdate": "Saving photos needs the latest version of the app.",
-  "mobile.chat.attachment.photosPermission": "Allow crewdesk to add photos in Settings to save this image.",
+  "mobile.chat.attachment.photosPermission": "Allow Agents to add photos in Settings to save this image.",
   "mobile.chat.attachment.imageUnavailable": "The image is unavailable. Try again.",
   "mobile.chat.attachment.saveImageFailed": "Could not save image",
   "mobile.chat.attachment.copyImageFailed": "Could not copy image",
@@ -184,9 +184,9 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.attachment.unsupported":
     "{name}: choose images, MP3 audio, MOV or MP4 video, ZIP archives, PDF, Office documents, EML, text, Markdown, data, or source files.",
   "mobile.chat.attachment.hostRejectsType":
-    "{name}: the host computer does not accept {type} files. Update crewdesk there to attach them.",
+    "{name}: the host computer does not accept {type} files. Update Agents there to attach them.",
   "mobile.chat.attachment.hostRejects":
-    "{name}: the host computer does not accept these files. Update crewdesk there to attach them.",
+    "{name}: the host computer does not accept these files. Update Agents there to attach them.",
   "mobile.chat.attachment.nameTooLong": "Choose a file with a shorter name.",
   "mobile.chat.attachment.damaged": "The attachment is damaged. Select it again.",
   "mobile.chat.attachment.tooLarge": "{name} is larger than {limit}.",
@@ -237,13 +237,12 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.liveVoice.voiceServerFailed":
     "Your voice server could not read the reply. Check it in Settings > Voice.",
   "mobile.chat.liveVoice.gptUnsupported":
-    "This server does not support GPT live voice. Update crewdesk on the computer that runs it.",
+    "This server does not support GPT live voice. Update Agents on the computer that runs it.",
   "mobile.chat.liveVoice.gptFailed": "GPT live voice could not start. Unmute to try again.",
   "mobile.chat.liveVoice.gptEnded": "GPT live voice stopped. Unmute to start it again.",
   "mobile.chat.liveVoice.gptFailedTitle": "GPT live voice could not start",
   "mobile.chat.liveVoice.gptEndedTitle": "GPT live voice stopped",
-  "mobile.chat.liveVoice.gptMicrophoneOff":
-    "Allow crewdesk to use the microphone in Settings. Then unmute to try again.",
+  "mobile.chat.liveVoice.gptMicrophoneOff": "Allow Agents to use the microphone in Settings. Then unmute to try again.",
   "mobile.chat.composer.addAttachment": "Add attachment",
   "mobile.chat.composer.ask": "Ask {name}",
   "mobile.chat.composer.stopFailed": "Could not stop the agent. It may have finished already.",
@@ -271,7 +270,7 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.sideQuestion.deleteTitle": "Delete this side question?",
   "mobile.chat.sideQuestion.deleteBody": "Its questions and answers are only on this phone. You cannot get them back.",
   "mobile.chat.sideQuestion.notFound": "This agent is no longer on the server.",
-  "mobile.chat.sideQuestion.unsupported": "This host cannot answer side questions. Update crewdesk on the host.",
+  "mobile.chat.sideQuestion.unsupported": "This host cannot answer side questions. Update Agents on the host.",
   "mobile.chat.pins.title": "Pinned messages",
   "mobile.chat.pins.emptyTitle": "No pinned messages",
   "mobile.chat.pins.emptyBody": "Touch and hold a message and tap Pin to keep it here.",
@@ -280,7 +279,7 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.pins.unpin": "Unpin",
   "mobile.chat.pins.failed": "The pin did not change.",
   "mobile.chat.pins.loadFailed": "Could not load the pinned messages.",
-  "mobile.chat.pins.unsupported": "This host cannot pin messages. Update crewdesk on the host.",
+  "mobile.chat.pins.unsupported": "This host cannot pin messages. Update Agents on the host.",
   "mobile.chat.pins.mainChat": "Main chat",
   "mobile.chat.pins.thread": "Side thread",
   "mobile.chat.pins.pinnedBy": "Pinned by {name}",
@@ -368,7 +367,7 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.imageGallery.saveAll": "Save all",
   "mobile.chat.imageGallery.saved": "Saved to Photos",
   "mobile.chat.imageGallery.shareAll": "Share all",
-  "mobile.chat.imageGallery.photosPermission": "Allow crewdesk to add photos in Settings to save these images.",
+  "mobile.chat.imageGallery.photosPermission": "Allow Agents to add photos in Settings to save these images.",
   "mobile.chat.imageGallery.saveFailed": "Could not save images",
   "mobile.chat.imageGallery.shareFailed": "Could not share images",
   "mobile.chat.imageGallery.shareNeedsUpdate": "Sharing many images needs the latest version of the app.",
@@ -378,7 +377,7 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.video.loading": "Loading {name}",
   "mobile.chat.video.share": "Share {name}",
   "mobile.chat.video.save": "Save {name} to Photos",
-  "mobile.chat.video.photosPermission": "Allow crewdesk to add photos in Settings to save this video.",
+  "mobile.chat.video.photosPermission": "Allow Agents to add photos in Settings to save this video.",
   "mobile.chat.video.saveFailed": "Could not save video",
   "mobile.chat.audio.play": "Play {name}",
   "mobile.chat.audio.pause": "Pause {name}",
@@ -393,28 +392,28 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.browserSecret.ended": "This sign-in request has ended. Ask the agent to try again.",
   "mobile.chat.browserSecret.oneTimeCode": "One-time code",
   "mobile.chat.browserSecret.takeoverTitle": "Browser takeover",
-  "mobile.chat.browserSecret.takeoverBody": "Complete this step in the browser on the computer running crewdesk.",
+  "mobile.chat.browserSecret.takeoverBody": "Complete this step in the browser on the computer running Agents.",
   "mobile.chat.browserSecret.signInBlockedTitle": "Sign in on your computer",
   "mobile.chat.browserSecret.signInBlockedBody":
-    "This site does not accept a sign-in from the server. Open this chat in the crewdesk desktop app on your computer, and sign in there.",
+    "This site does not accept a sign-in from the server. Open this chat in the Agents desktop app on your computer, and sign in there.",
   "mobile.chat.browserSecret.takeoverReload":
-    "crewdesk could not finish entering the password or code. Enter what is missing on the page. Then reload the page before choosing I’m done.",
+    "Agents could not finish entering the password or code. Enter what is missing on the page. Then reload the page before choosing I’m done.",
   "mobile.chat.browserSecret.takeoverFailed": "The request could not be completed.",
   "mobile.chat.browserSecret.done": "I'm done",
   "mobile.chat.browserSecret.submitOnce": "Submit once to {origin}. This value is not added to chat.",
   "mobile.chat.browserSecret.submitFailed": "The request could not be completed. Check the connection and try again.",
   "mobile.chat.browserSecret.vaultSkip.agentScript":
-    "crewdesk did not use your saved login because the agent ran a script on this page. To use it, ask the agent to reload the page and try again.",
+    "Agents did not use your saved login because the agent ran a script on this page. To use it, ask the agent to reload the page and try again.",
   "mobile.chat.browserSecret.vaultSkip.fieldKind":
-    "crewdesk did not use your saved login because the agent selected the wrong field on the page.",
+    "Agents did not use your saved login because the agent selected the wrong field on the page.",
   "mobile.chat.browserSecret.vaultSkip.loginChoice":
-    "crewdesk did not use a saved login because the agent did not choose one of the saved logins for this site. Tell the agent which account to use.",
+    "Agents did not use a saved login because the agent did not choose one of the saved logins for this site. Tell the agent which account to use.",
   "mobile.chat.browserSecret.vaultSkip.noPassword":
-    "crewdesk did not use your saved login because it has no password for this site.",
+    "Agents did not use your saved login because it has no password for this site.",
   "mobile.chat.browserSecret.vaultSkip.noAuthenticatorKey":
-    "crewdesk did not use your saved login because it has no authenticator key.",
+    "Agents did not use your saved login because it has no authenticator key.",
   "mobile.chat.browserSecret.vaultSkip.vaultUnreadable":
-    "crewdesk did not use a saved login because it could not read your password manager.",
+    "Agents did not use a saved login because it could not read your password manager.",
   "mobile.chat.browserSecret.submit": "Submit",
   "mobile.chat.browserSecret.takeOver": "Take over",
   "mobile.chat.starter.title": "What should we work on first?",
@@ -483,14 +482,14 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.approval.effect.permissions":
     "Allow gives {name} these permissions on {server}. Deny keeps the current permissions.",
   "mobile.chat.approval.partial":
-    "{server} sends only the start of this request to the phone. To allow it, update crewdesk on {server}, or open this chat in the crewdesk desktop app. You can deny it here.",
+    "{server} sends only the start of this request to the phone. To allow it, update Agents on {server}, or open this chat in the Agents desktop app. You can deny it here.",
   "mobile.chat.approval.loading": "Loading the full request…",
   "mobile.chat.approval.loadFailed": "Could not load the full request. You can deny it here.",
   "mobile.chat.approval.retry": "Try again",
   "mobile.chat.approval.report.bugHeadline": "Found a bug? Let's get it fixed.",
   "mobile.chat.approval.report.ideaHeadline": "Have an idea? Let's make it real.",
   "mobile.chat.approval.report.dontSend": "Not now",
-  "mobile.chat.approval.report.send": "Send to the crewdesk team",
+  "mobile.chat.approval.report.send": "Send to the Agents team",
   "mobile.chat.approval.report.phoneAdds": "This phone adds to the report:",
   "mobile.chat.approval.allow": "Allow",
   "mobile.chat.approval.deny": "Deny",
@@ -585,7 +584,7 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.queue.sendNowNeedsTurn": "Send now needs a running turn.",
   "mobile.chat.queue.stillHoldingTitle": "Still holding the message",
   "mobile.chat.queue.stillHoldingMessage":
-    "crewdesk could not release this message, so the agent keeps waiting for it. Try again after the phone reconnects.",
+    "Agents could not release this message, so the agent keeps waiting for it. Try again after the phone reconnects.",
   "mobile.chat.queue.keepEditing": "Keep editing",
   "mobile.chat.queue.leaveAnyway": "Leave anyway",
   "mobile.chat.queue.discardTitle": "Discard changes?",
@@ -595,7 +594,7 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.queue.alreadyReceivedKept":
     "The agent already received this message, so it cannot be changed. When you close this screen, your text goes to the message box.",
   "mobile.chat.queue.holding": "Holding the message for you…",
-  "mobile.chat.queue.holdFailed": "crewdesk could not hold this message for editing.",
+  "mobile.chat.queue.holdFailed": "Agents could not hold this message for editing.",
   "mobile.chat.queue.messageLabel": "Message",
   "mobile.chat.queue.messagePlaceholder": "Message text",
   "mobile.chat.queue.save": "Save queued message",
@@ -629,13 +628,13 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.threads.renameSave": "Save",
   "mobile.chat.threads.name": "Thread name",
   "mobile.chat.threads.renameUnavailable":
-    "You cannot rename this thread now. Connect to the server, or update crewdesk on the host.",
+    "You cannot rename this thread now. Connect to the server, or update Agents on the host.",
   "mobile.chat.threads.delete.action": "Delete",
   "mobile.chat.threads.delete.title": "Delete this thread?",
   "mobile.chat.threads.delete.body":
-    "crewdesk deletes the thread, its messages and its files for good. The main chat does not change.",
-  "mobile.chat.threads.filesUnsupported": "This host cannot take files in a thread. Update crewdesk on the host.",
-  "mobile.chat.threads.unsupported": "This host cannot rename or delete threads. Update crewdesk on the host.",
+    "Agents deletes the thread, its messages and its files for good. The main chat does not change.",
+  "mobile.chat.threads.filesUnsupported": "This host cannot take files in a thread. Update Agents on the host.",
+  "mobile.chat.threads.unsupported": "This host cannot rename or delete threads. Update Agents on the host.",
   "mobile.chat.threads.error.rename": "Could not rename the thread.",
   "mobile.chat.threads.error.delete": "Could not delete the thread.",
   "mobile.chat.channelWork.working": "Working in {channel}",
@@ -662,7 +661,7 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.locationRequest.declined": "Not shared",
   "mobile.chat.locationRequest.unavailable": "Your phone could not find your location. Try again.",
   "mobile.chat.locationRequest.deniedTitle": "Location access is off",
-  "mobile.chat.locationRequest.denied": "To share your location, allow crewdesk to use it in Settings.",
+  "mobile.chat.locationRequest.denied": "To share your location, allow Agents to use it in Settings.",
   "mobile.chat.locationRequest.openSettings": "Open Settings",
   "mobile.chat.appSuggestion.skip": "Skip",
   "mobile.chat.appSuggestion.skipNamed": "Skip {name}",

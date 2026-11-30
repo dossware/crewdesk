@@ -15,3 +15,4 @@ console.log(`SKILLS_ADMIN_TOKEN='${secret()}'`);
 console.log(`SITE_REPORT_HASH_SECRET='${secret()}'`);
 console.log(`COMPANY_SIGN_IN_SECRET='${secret()}'`);
 console.log(`SERVER_CLAIMS_ADMIN_TOKEN='${secret()}'`);
+console.log(`WORKSPACE_KEY_SECRET='${secret()}'`);

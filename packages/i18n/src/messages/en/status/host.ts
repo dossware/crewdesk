@@ -1,13 +1,13 @@
 import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("status.host", {
-  "status.host.registered": "Registered this crewdesk for WebRTC access.",
+  "status.host.registered": "Registered this Agents for WebRTC access.",
   "status.host.keyRotated": "Server key changed. Paired devices stay paired.",
   "status.host.identityUpdated": "Server identity updated.",
   "status.host.starting": "Starting the WebRTC host…",
-  "status.host.ready": "This crewdesk is ready for WebRTC connections.",
-  "status.host.signalLost": "Other devices cannot reach this crewdesk now. It connects again.",
-  "status.host.stopping": "Making this crewdesk private…",
-  "status.host.private": "This crewdesk is private.",
-  "status.host.removed": "This crewdesk was removed from your account. Publish it again to share it.",
+  "status.host.ready": "This Agents is ready for WebRTC connections.",
+  "status.host.signalLost": "Other devices cannot reach this Agents now. It connects again.",
+  "status.host.stopping": "Making this Agents private…",
+  "status.host.private": "This Agents is private.",
+  "status.host.removed": "This Agents was removed from your account. Publish it again to share it.",
 });

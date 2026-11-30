@@ -44,6 +44,7 @@ import type { HostedServerService } from "./hosted-server-service";
 import { HostedSiteInputError, requireIdempotencyKey } from "./hosted-site-contract";
 import type { HostedSiteService } from "./hosted-site-service";
 import { readJsonObject } from "./json-body";
+import { handleLocalWorkspace } from "./local-workspace";
 import { startOwnerTransfer } from "./owner-transfer";
 import { type Referrals, referralPageQuery, referralState } from "./referrals";
 import { type RemoteControlPlane, RemoteControlPlaneError } from "./remote-control-plane";
@@ -368,6 +369,7 @@ const handleBrowserOperation = Effect.fn("BrowserApi.handleOperation")(function*
     return response;
   }
   if (!token || !user) return failure(401, "sign_in_required", "Sign in is required.");
+  if (path.startsWith("v1/local")) return yield* handleLocalWorkspace(request, path, user.id);
   if (path === "session" && request.method === "GET") return json({ user });
   if (path === "extension/code" && request.method === "POST") {
     const body = yield* readJsonObject(request);

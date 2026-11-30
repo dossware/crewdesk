@@ -1,7 +1,7 @@
-/* crewdesk mark: a dark tile with a glowing crown-shaped C. */
 .app-logo {
-  --app-logo-background: var(--openbot-logo-tile, #0b0d12);
+  --app-logo-background: #1a1a1a;
   --app-logo-mark: var(--openbot-logo-production);
+  --app-logo-eye: var(--openbot-logo-production-eye);
   position: relative;
   display: inline-block;
   overflow: hidden;
@@ -19,95 +19,88 @@
 
 .app-logo[data-variant="dev"] {
   --app-logo-mark: var(--openbot-logo-dev);
+  --app-logo-eye: var(--openbot-logo-eye);
 }
 
 .app-logo[data-variant="preview"] {
   --app-logo-mark: var(--openbot-logo-preview);
+  --app-logo-eye: var(--openbot-logo-eye);
 }
 
 .app-logo-background {
   fill: var(--app-logo-background);
 }
 
-.app-logo-frame {
-  stroke: var(--app-logo-mark);
-  stroke-opacity: 0.38;
-  stroke-width: 1.5px;
-  pointer-events: none;
-}
-
-.app-logo-letter {
+.app-logo-generic {
   fill: var(--app-logo-mark);
   pointer-events: none;
 }
 
-.app-logo-wisps {
+.app-logo-eye {
   fill: none;
-  stroke: var(--app-logo-mark);
-  stroke-opacity: 0.58;
-  stroke-width: 2.8px;
+  stroke: var(--app-logo-eye);
   stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 9.5px;
   pointer-events: none;
-}
-
-.app-logo-flames {
-  fill: var(--app-logo-mark);
-  opacity: 0.42;
-  pointer-events: none;
-  transform-origin: 96px 188px;
-  filter: blur(0.4px) drop-shadow(0 0 10px color-mix(in srgb, var(--app-logo-mark) 80%, transparent));
-  animation: app-logo-flame-flicker 2.8s ease-in-out infinite;
-}
-
-.app-logo-mark {
-  transform-origin: 50% 54%;
-  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--app-logo-mark) 70%, transparent))
-    drop-shadow(0 0 16px color-mix(in srgb, var(--app-logo-mark) 45%, transparent));
+  transform-box: view-box;
 }
 
 .app-logo-eye-motion {
   pointer-events: none;
-  transform: translate(var(--app-logo-eye-x, 0%), var(--app-logo-eye-y, 0%));
+  transform: translate(var(--app-logo-eye-x, 0%), var(--app-logo-eye-y, 0%)) scaleY(var(--app-logo-eye-squint, 1));
   transform-origin: center;
   transition: transform var(--openbot-duration-normal) cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-.app-logo[data-animation="blink"]:where([data-blink]) .app-logo-mark {
-  animation: app-logo-pulse 192ms cubic-bezier(0.77, 0, 0.175, 1);
+.app-logo-eye-left {
+  transform-origin: 28.7% 48.7%;
 }
 
-.app-logo[data-animation="look-around"] .app-logo-mark {
+.app-logo-eye-right {
+  transform-origin: 71.2% 48.8%;
+}
+
+.app-logo[data-animation="blink"]:where([data-blink]) .app-logo-eye {
+  animation: app-logo-blink 192ms cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+.app-logo[data-animation="look-around"] .app-logo-eye {
   animation: app-logo-look-around 6s cubic-bezier(0.77, 0, 0.175, 1) infinite;
 }
 
-.app-logo[data-animation="surprised"] .app-logo-mark {
+.app-logo[data-animation="surprised"] .app-logo-eye {
   animation: app-logo-surprised 5.4s cubic-bezier(0.77, 0, 0.175, 1) infinite;
 }
 
-.app-logo[data-click-reaction="wink"] .app-logo-mark {
-  animation: app-logo-flicker 360ms cubic-bezier(0.23, 1, 0.32, 1) both;
+.app-logo[data-click-reaction="wink"] .app-logo-eye-left {
+  animation: app-logo-wink-left 360ms cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 
-.app-logo[data-easter-egg="party"] .app-logo-letter,
-.app-logo[data-easter-egg="party"] .app-logo-wisps,
-.app-logo[data-easter-egg="party"] .app-logo-frame {
+.app-logo[data-click-reaction="wink"] .app-logo-eye-right {
+  animation: app-logo-wink-right 360ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.app-logo[data-easter-egg="party"] .app-logo-background {
   animation: app-logo-party-colors 1.2s cubic-bezier(0.77, 0, 0.175, 1) both;
 }
 
-.app-logo[data-easter-egg="party"] .app-logo-mark {
-  animation: app-logo-party-spin 1.2s cubic-bezier(0.77, 0, 0.175, 1) both;
+.app-logo[data-easter-egg="party"] .app-logo-eye-left {
+  animation: app-logo-party-left 1.2s cubic-bezier(0.77, 0, 0.175, 1) both;
 }
 
-@keyframes app-logo-pulse {
+.app-logo[data-easter-egg="party"] .app-logo-eye-right {
+  animation: app-logo-party-right 1.2s cubic-bezier(0.77, 0, 0.175, 1) both;
+}
+
+@keyframes app-logo-blink {
   0%,
   100% {
-    filter: drop-shadow(0 0 6px color-mix(in srgb, var(--app-logo-mark) 55%, transparent));
-    opacity: 1;
+    transform: scaleY(1);
   }
 
   50% {
-    filter: drop-shadow(0 0 14px color-mix(in srgb, var(--app-logo-mark) 90%, transparent));
-    opacity: 0.82;
+    transform: scaleY(0.08);
   }
 }
 
@@ -145,59 +138,83 @@
   }
 }
 
-@keyframes app-logo-flicker {
+@keyframes app-logo-wink-left {
   0%,
   100% {
-    opacity: 1;
-    filter: drop-shadow(0 0 6px color-mix(in srgb, var(--app-logo-mark) 55%, transparent));
+    transform: scaleY(1);
   }
 
   38%,
   58% {
-    opacity: 0.7;
-    filter: drop-shadow(0 0 16px color-mix(in srgb, var(--app-logo-mark) 95%, transparent));
+    transform: scaleY(0.08);
+  }
+}
+
+@keyframes app-logo-wink-right {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+
+  48% {
+    transform: translateY(-1%) scaleX(0.96) scaleY(1.08);
   }
 }
 
 @keyframes app-logo-party-colors {
   0%,
   100% {
-    fill: var(--app-logo-mark);
-    stroke: var(--app-logo-mark);
+    fill: var(--app-logo-background);
   }
 
   22% {
     fill: var(--openbot-logo-dev);
-    stroke: var(--openbot-logo-dev);
   }
 
   48% {
     fill: var(--openbot-logo-preview);
-    stroke: var(--openbot-logo-preview);
   }
 
   74% {
     fill: var(--openbot-logo-production);
-    stroke: var(--openbot-logo-production);
   }
 }
 
-@keyframes app-logo-party-spin {
+@keyframes app-logo-party-left {
   0%,
   100% {
-    transform: rotate(0);
+    transform: translate(0) rotate(0);
   }
 
   25% {
-    transform: rotate(-8deg);
+    transform: translateY(-6%) rotate(-8deg);
   }
 
   50% {
-    transform: rotate(8deg);
+    transform: translate(4%, 2%) rotate(8deg);
   }
 
   75% {
-    transform: rotate(-4deg);
+    transform: translate(-4%, -2%) rotate(-4deg);
+  }
+}
+
+@keyframes app-logo-party-right {
+  0%,
+  100% {
+    transform: translate(0) rotate(0);
+  }
+
+  25% {
+    transform: translateY(6%) rotate(8deg);
+  }
+
+  50% {
+    transform: translate(-4%, -2%) rotate(-8deg);
+  }
+
+  75% {
+    transform: translate(4%, 2%) rotate(4deg);
   }
 }
 
@@ -207,32 +224,11 @@
   }
 }
 
-@keyframes app-logo-flame-flicker {
-  0%,
-  100% {
-    opacity: 0.34;
-    transform: scaleY(1);
-  }
-
-  50% {
-    opacity: 0.58;
-    transform: scaleY(1.08) translateY(-1.5px);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .app-logo-flames {
-    animation: none;
-    transform: none;
-    opacity: 0.42;
-  }
-
-  .app-logo[data-animation] .app-logo-mark,
-  .app-logo[data-click-reaction] .app-logo-mark,
-  .app-logo[data-easter-egg] .app-logo-mark,
-  .app-logo[data-easter-egg] .app-logo-letter,
-  .app-logo[data-easter-egg] .app-logo-wisps,
-  .app-logo[data-easter-egg] .app-logo-frame {
+  .app-logo[data-animation] .app-logo-eye,
+  .app-logo[data-click-reaction] .app-logo-eye,
+  .app-logo[data-easter-egg] .app-logo-eye,
+  .app-logo[data-easter-egg] .app-logo-background {
     animation: none;
     transform: none;
   }

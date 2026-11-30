@@ -21,7 +21,6 @@ import { NotificationObserver, Toaster, toast } from "@openbot/ui";
 import { AccountLogin } from "@openbot/ui/features/account/AccountLogin";
 import { AppLoadingScreen } from "@openbot/ui/features/account/AppLoadingScreen";
 import { currentText } from "@openbot/ui/text";
-import { Dynamic } from "@solidjs/web";
 import { createEffect, createSignal, createStore, flush, onSettled, Show } from "solid-js";
 import type { DesktopAnalyticsProperties } from "../../analytics";
 import {
@@ -39,6 +38,7 @@ import { startupLoadingScene } from "../../startup-animation-preference";
 import { clearStoredQueueEdit, clearStoredThreadQueueEdit } from "../conversation/composer-draft";
 import { clearStoredComposerDrafts } from "../conversation/composer-draft-storage";
 import { clearStorageUsageCache } from "../files/storage-usage";
+import { LocalWorkspace } from "../local-workspace/LocalWorkspace";
 import { AnalyticsConsentRow, ConsentNotice } from "../onboarding/AnalyticsConsent";
 import { createOnboardingTeam, onboardingSessionSeed } from "../onboarding/onboarding-avatars";
 import { deleteRemoteWorkspaceFrames } from "../servers/remote-workspace-frame";
@@ -47,9 +47,7 @@ import { keepCachedWorkflows } from "../workflows/workflow-cache";
 import { WebExtensionConnect } from "./WebExtensionConnect";
 import { WebLanguageStep } from "./WebLanguageStep";
 import { WebSlowLoadNotice } from "./WebSlowLoadNotice";
-import type { WebWorkspace } from "./WebWorkspace";
 import { createWebAccountCalls } from "./web-account";
-import { startWebAccountLive } from "./web-account-live";
 import { deleteSavedAgentPictures } from "./web-agent-pictures";
 import { createWebAppearancePreference } from "./web-appearance-preference";
 import { takeWebAppStart, WEB_APP_BILLING_PARAM, type WebAppStart } from "./web-billing";
@@ -62,7 +60,6 @@ import { createWebLanguagePreference } from "./web-language-preference";
 
 export { loadSavedLanguage } from "./web-language-preference";
 
-let workspaceImport: Promise<typeof WebWorkspace> | null = null;
 function accountRequestUrl(input: RequestInfo | URL): URL {
   return new URL(input instanceof Request ? input.url : input, window.location.origin);
 }
@@ -77,16 +74,6 @@ function withAccountBookmark(
   const headers = new Headers(init?.headers);
   for (const [name, value] of bookmark) headers.set(name, value);
   return { ...init, headers };
-}
-
-function loadWorkspace(): Promise<typeof WebWorkspace> {
-  if (!workspaceImport) {
-    workspaceImport = import("./WebWorkspace").then((module) => module.WebWorkspace);
-    workspaceImport.catch(() => {
-      workspaceImport = null;
-    });
-  }
-  return workspaceImport;
 }
 
 class SignInIssueShown extends Error {
@@ -188,7 +175,7 @@ export function WebApp(props: { createRuntime?: WebRuntimeFactory } = {}) {
   );
 }
 
-function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
+function WebAppContent(_props: { createRuntime?: WebRuntimeFactory }) {
   const text = currentText();
   const [state, setState] = createStore<{
     account: CentralAuthUser | null;
@@ -226,11 +213,11 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
     setAnalyticsChoice(webReportsEnabled());
     analyticsTouched = false;
   }
-  const [agentTemplateId, setAgentTemplateId] = createSignal(takeAgentTemplateLink());
-  const [inviteUrl, setInviteUrl] = createSignal(takeInviteLink());
-  const [pluginSlug, setPluginSlug] = createSignal(takePluginLink());
-  const [marketplaceListing, setMarketplaceListing] = createSignal(takeMarketplaceLink());
-  const [startLink, setStartLink] = createSignal(takeStartLink());
+  takeAgentTemplateLink();
+  takeInviteLink();
+  takePluginLink();
+  takeMarketplaceLink();
+  takeStartLink();
   const extensionConnect = takeExtensionConnect();
   createEffect(
     () => state.loaded && !state.account,
@@ -242,25 +229,18 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
   );
   const initialBillingReturn = takeBillingReturn();
   const initialHostingReturn = takeHostingReturn();
-  const [billingReturn, setBillingReturn] = createSignal(initialBillingReturn !== null);
-  const [hostingReturn, setHostingReturn] = createSignal(initialHostingReturn);
   let billingReturnEvent: BillingReturn | null =
     initialBillingReturn ??
     (initialHostingReturn ? { outcome: initialHostingReturn.paid ? "completed" : "cancelled", kind: "plan" } : null);
   let companySignInReturnError = takeCompanySignInError();
-  const [workspace, setWorkspace] = createSignal<typeof WebWorkspace>();
   async function showAccount(account: CentralAuthUser) {
-    const view = await loadWorkspace();
-    setWorkspace(() => view);
     return account;
   }
   const [loadingShown, setLoadingShown] = createSignal(true);
   let channel: BroadcastChannel | null = null;
   let disposed = false;
   let sessionGeneration = 0;
-  let sessionEnded = false;
   function clearSession(ended = true) {
-    sessionEnded = ended;
     if (ended) {
       deleteRemoteWorkspaceFrames(null);
       void deleteSavedAgentPictures(null);
@@ -393,7 +373,6 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
   }
   async function checkSession() {
     const generation = sessionGeneration;
-    void loadWorkspace().catch(() => undefined);
     const screenWaits = !state.loaded || (!state.account && state.login.status === "error");
     if (screenWaits && state.loaded)
       setState((draft) => {
@@ -409,7 +388,6 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
       const account = await showAccount(accountFrom(session));
       markRemoteSync("workspace-code");
       if (!disposed && generation === sessionGeneration) {
-        sessionEnded = false;
         setState((draft) => {
           draft.account = account;
         });
@@ -545,7 +523,6 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
     forgetReferralCode(() => window.localStorage);
     const account = accountFrom(value);
     sessionGeneration += 1;
-    sessionEnded = false;
     channel?.postMessage("session-changed");
     try {
       await showAccount(account);
@@ -590,7 +567,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
   const variant: AppVariant = import.meta.env.DEV ? "dev" : "production";
   const consentAgents = createOnboardingTeam(onboardingSessionSeed(), 3);
   const languagePreference = createWebLanguagePreference();
-  const appearancePreference = createWebAppearancePreference();
+  createWebAppearancePreference();
   onSettled(() => syncWebChatBackground());
   const [languageWheelOpen, setLanguageWheelOpen] = createSignal(false);
   return (
@@ -625,7 +602,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                     onRetry={checkSession}
                     onRequestEmailCode={start}
                     onVerifyEmailCode={verify}
-                    inviteField
+                    inviteField={false}
                     initialInviteCode={readReferralCode(() => window.localStorage, Date.now()) ?? undefined}
                     revealed={!loadingShown()}
                     onOpenCompanySignIn={() =>
@@ -670,37 +647,12 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                 <Show
                   when={extensionConnect}
                   fallback={
-                    <Dynamic
-                      component={workspace()}
-                      accountId={accountId}
+                    <LocalWorkspace
                       accountEmail={state.account?.email ?? ""}
-                      accountName={state.account?.name ?? null}
-                      accountAvatarUrl={state.account?.avatarUrl ?? null}
-                      accountChatColor={state.account?.chatColor ?? null}
                       accountFetch={accountFetch}
-                      onSessionCheck={checkSession}
-                      accountSessionEnded={() => sessionEnded}
                       onLogout={logout}
-                      createRuntime={props.createRuntime}
-                      accountLive={startWebAccountLive}
-                      agentTemplateId={agentTemplateId()}
-                      onAgentTemplateClose={() => setAgentTemplateId(null)}
-                      inviteUrl={inviteUrl()}
-                      onInviteClose={() => setInviteUrl(null)}
-                      pluginSlug={pluginSlug()}
-                      onPluginSlugConsumed={() => setPluginSlug(null)}
-                      marketplaceListing={marketplaceListing()}
-                      onMarketplaceListingConsumed={() => setMarketplaceListing(null)}
-                      start={startLink()}
-                      onStartConsumed={() => setStartLink(null)}
-                      billingReturn={billingReturn()}
-                      onBillingReturnConsumed={() => setBillingReturn(false)}
-                      hostingReturn={hostingReturn()}
-                      onHostingReturnConsumed={() => setHostingReturn(null)}
                       language={languagePreference.language()}
                       onChangeLanguage={languagePreference.setLanguage}
-                      appearance={appearancePreference.appearance()}
-                      onChangeAppearance={appearancePreference.setAppearance}
                     />
                   }
                 >
@@ -725,7 +677,6 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
               ready={state.loaded}
               onExited={() => {
                 setLoadingShown(false);
-                void loadWorkspace().catch(() => undefined);
               }}
             />
           </Show>

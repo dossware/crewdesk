@@ -183,6 +183,6 @@ export const messages = defineMessages("sidebar", {
   "sidebar.community.title": "มานั่งด้วยกันสิ",
   "sidebar.community.body": "มีที่สำหรับคุณในอนาคตของ AI เข้าร่วมชุมชนบน GitHub และ X",
   "sidebar.community.joinDiscord": "ดูโปรเจกต์บน GitHub",
-  "sidebar.community.followX": "ติดตาม crewdesk บน X",
+  "sidebar.community.followX": "ติดตาม Agents บน X",
   "sidebar.community.dismiss": "ปิดคำเชิญชุมชน",
 });

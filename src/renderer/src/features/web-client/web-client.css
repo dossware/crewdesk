@@ -361,7 +361,7 @@
 .web-connect-steps li {
   display: flex;
   min-width: 0;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--openbot-space-3);
   padding: var(--openbot-space-2) var(--openbot-space-3);
 }
@@ -375,11 +375,31 @@
   overflow-wrap: anywhere;
 }
 
+.web-connect-step-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-1);
+}
+
+.web-connect-command {
+  display: block;
+  padding: var(--openbot-space-1) var(--openbot-space-2);
+  overflow-x: auto;
+  border-radius: var(--openbot-radius-sm);
+  background: var(--openbot-bg-control-active);
+  color: var(--openbot-text-primary);
+  font-family: var(--openbot-font-mono, ui-monospace, monospace);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
 .web-connect-step-number {
   display: grid;
   width: var(--openbot-control-xs);
   height: var(--openbot-control-xs);
   flex: 0 0 auto;
+  margin-top: var(--openbot-space-1);
   place-items: center;
   border: 1px solid var(--openbot-border-strong);
   border-radius: var(--openbot-radius-pill);
@@ -408,27 +428,8 @@
   flex: 1 1 0;
 }
 
-.web-connect-download.ui-button-variant-default,
-.web-connect-download.ui-button-variant-default:hover {
-  color: var(--openbot-text-on-light);
-}
-
-.web-connect-download.ui-button-variant-outline {
-  color: var(--openbot-text-secondary);
-}
-
-@media (hover: hover) and (pointer: fine) and (min-width: 601px) {
-  .web-connect-download.ui-button-variant-outline:hover {
-    color: var(--openbot-text-primary);
-  }
-}
-
 .web-connect-hosted.ui-button {
   width: 100%;
-}
-
-.web-connect-refresh.ui-button {
-  color: var(--openbot-text-muted);
 }
 
 .web-connect-hosted.ui-button svg,
@@ -437,11 +438,6 @@
   height: var(--openbot-icon-md);
   flex: 0 0 auto;
   stroke-width: var(--openbot-icon-stroke);
-}
-
-.web-connect-refresh.ui-button svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
 }
 
 .web-other-tab-window {

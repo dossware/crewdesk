@@ -8,7 +8,7 @@ import { useText } from "../../text";
 import { restartReasonKey } from "./restart-reasons";
 import { presentUpdateStatus } from "./update-status";
 
-const PRODUCT_NAME = "crewdesk";
+const PRODUCT_NAME = "Agents";
 
 export interface UpdateRequiredScreenProps {
   status: UpdateStatus;

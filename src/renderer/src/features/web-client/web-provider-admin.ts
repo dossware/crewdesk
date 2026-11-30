@@ -147,9 +147,9 @@ const WEB_EXTERNAL_DESTINATIONS: Partial<Record<ExternalDestination, string>> = 
   feedback: "https://x.com/intent/post?text=Feedback%20for%20OpenBot%20%40norbertbodziony%3A%20",
   "report-problem": bugReportFormUrl({ platform: "Web client" }),
   message: "https://x.com/norbertbodziony",
-  changelog: "https://github.com/dossware/crewdesk/blob/main/CHANGELOG.md",
-  guides: "https://github.com/dossware/crewdesk/blob/main/docs/web-client.md",
-  discord: "https://github.com/dossware/crewdesk",
+  changelog: "https://openbot.run/changelog",
+  guides: "https://openbot.run/guides",
+  discord: "https://discord.openbot.run",
   x: "https://x.com/OpenBot_",
 };
 
@@ -536,7 +536,7 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
     },
     place: () => ({ kind: "web-server", server: options.server() }),
     openVerificationUrl: (url) => void window.open(url, "_blank", "noopener"),
-    openAppDownload: () => void window.open("https://github.com/dossware/crewdesk/releases", "_blank", "noopener"),
+    openAppDownload: () => void window.open("/download", "_blank", "noopener"),
   });
   function accountSignIn(id: string) {
     return {

@@ -13,7 +13,7 @@ import {
   rememberExtensionAllowed,
 } from "./web-extension-connect";
 
-const PRODUCT_NAME = "crewdesk";
+const PRODUCT_NAME = "Agents";
 
 interface WebExtensionConnectProps {
   variant: AppVariant;

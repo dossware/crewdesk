@@ -8,7 +8,7 @@ import { SignInIssue, signInOutcome, signInWithWeb } from "./account";
 import { track } from "./analytics";
 import type { ExtensionSession } from "./extension-storage";
 
-const PRODUCT_NAME = "crewdesk";
+const PRODUCT_NAME = "Agents";
 
 interface SignInScreenProps {
   login: CentralAuthState;

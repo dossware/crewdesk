@@ -7,7 +7,7 @@ import { IOS_APP_STORE_URL } from "@openbot/ui/features/mobile-app/ios-app-store
 import { useText } from "@openbot/ui/text";
 import { For } from "solid-js";
 
-const PRODUCT_NAME = "crewdesk";
+const PRODUCT_NAME = "Agents";
 const STORAGE_KEY = "openbot.web.phoneBrowser";
 
 interface StoreLink {

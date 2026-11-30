@@ -114,9 +114,6 @@ export const AVATAR_COLOR_PRESETS = {
   brown: "#8b5e3c",
   sand: "#d6b98c",
   grey: "#a3a3a3",
-  electric: "#3fd0ff",
-  steel: "#8a93a3",
-  crimson: "#ef233c",
 } as const satisfies Record<string, AvatarColor>;
 export type AvatarColorPresetId = keyof typeof AVATAR_COLOR_PRESETS;
 
@@ -151,16 +148,6 @@ export const AVATAR_COLOR_CHOICES: readonly AvatarColorChoice[] = [
   presetChoice("brown"),
   presetChoice("sand"),
   presetChoice("grey"),
-  presetChoice("electric"),
-  presetChoice("steel"),
-  presetChoice("crimson"),
-];
-
-/** Colors offered when creating or editing an agent. Re-enable others from AVATAR_COLOR_CHOICES. */
-export const ENABLED_AVATAR_COLOR_CHOICES: readonly AvatarColorChoice[] = [
-  presetChoice("electric"),
-  presetChoice("steel"),
-  presetChoice("crimson"),
 ];
 
 export function isAvatarColorChoice(

@@ -1,7 +1,9 @@
 import { AppLogo } from "@openbot/brand";
-import { Button, buttonVariants, Download, ErrorReference, Heading, Link2, RefreshCw, Server, Text } from "@openbot/ui";
+import { Button, ErrorReference, Heading, Link2, RefreshCw, Server, Text } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { Show } from "solid-js";
+
+const START_HOST_COMMAND = "docker compose --profile host up -d";
 
 export function WebConnectComputer(props: {
   loading: boolean;
@@ -20,9 +22,7 @@ export function WebConnectComputer(props: {
           <Heading as="h2" size="lg" id="web-connect-title">
             {props.failed ? t("webClient.notice.hostsFailed") : t("webClient.notice.connectComputer")}
           </Heading>
-          <Text tone="muted">
-            {props.onCreateServer ? t("webClient.connect.descriptionHosted") : t("webClient.connect.description")}
-          </Text>
+          <Text tone="muted">{t("webClient.connect.description")}</Text>
           <ErrorReference reference={props.failed ? props.reference : null} />
         </header>
 
@@ -40,49 +40,40 @@ export function WebConnectComputer(props: {
             <span class="web-connect-step-number" aria-hidden="true">
               1
             </span>
-            <Text>{t("webClient.connect.stepInstall")}</Text>
+            <div class="web-connect-step-body">
+              <Text>{t("webClient.connect.stepStartHost")}</Text>
+              <code class="web-connect-command">{START_HOST_COMMAND}</code>
+            </div>
           </li>
           <li>
             <span class="web-connect-step-number" aria-hidden="true">
               2
             </span>
-            <Text>{t("webClient.connect.stepSignIn")}</Text>
+            <Text>{t("webClient.connect.stepWait")}</Text>
           </li>
           <li>
             <span class="web-connect-step-number" aria-hidden="true">
               3
             </span>
-            <Text>{t("webClient.connect.stepRemote")}</Text>
+            <Text>{t("webClient.connect.stepRefresh")}</Text>
           </li>
         </ol>
 
         <footer class="web-connect-actions">
           <div class="web-connect-primary-actions">
-            <a
-              class={`web-connect-download ${buttonVariants({ variant: props.onCreateServer ? "outline" : "default" })}`}
-              href="https://github.com/dossware/crewdesk/releases"
-              target="_blank"
-              rel="noopener noreferrer"
+            <Button
+              onClick={() => props.onRefresh()}
+              loading={props.loading}
+              loadingLabel={t("webClient.notice.findingHosts")}
             >
-              <Download aria-hidden="true" />
-              {t("webClient.notice.download")}
-            </a>
+              <RefreshCw aria-hidden="true" />
+              {t("webClient.notice.refreshHosts")}
+            </Button>
             <Button variant="outline" onClick={() => props.onJoin()}>
               <Link2 aria-hidden="true" />
               {t("webClient.notice.join")}
             </Button>
           </div>
-          <Button
-            class="web-connect-refresh"
-            variant="ghost"
-            size="sm"
-            loading={props.loading}
-            loadingLabel={t("webClient.notice.findingHosts")}
-            onClick={() => props.onRefresh()}
-          >
-            <RefreshCw aria-hidden="true" />
-            {t("webClient.notice.refreshHosts")}
-          </Button>
         </footer>
       </div>
     </section>

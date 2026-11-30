@@ -4,8 +4,9 @@
 # before you use it for real data.
 #
 # The self-hosted OpenBot stack (your own sign-in, Signal and host, no openbot.run) is in profiles:
-#   --profile web    crewdesk-web (account service + browser client) and crewdesk-signal
-#   --profile host   crewdesk-host: an OpenBot server signed in to crewdesk-web
+#   --profile web    crewdesk-web (sign-in, browser client, and in-app chat) and crewdesk-signal
+#                    Chat uses an API key from Settings; the host profile is not required.
+#   --profile host   crewdesk-host: an optional desktop-style server signed in to crewdesk-web
 #   --profile turn   crewdesk-turn: coturn, for WebRTC through NAT
 #   --profile https  crewdesk-proxy: Caddy with a Let's Encrypt certificate for CREWDESK_DOMAIN
 # Settings and secrets: see "Self-hosted web client" in the README.

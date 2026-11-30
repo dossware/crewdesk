@@ -1,25 +1,18 @@
-import {
-  APP_LOGO_CORNER,
-  APP_LOGO_CROWN_PATH,
-  APP_LOGO_MARK_PATH,
-  APP_LOGO_SIZE,
-  APP_LOGO_TILE_HEX,
-  APP_LOGO_WISP_PATHS,
-} from "@openbot/brand/app-logo-shape";
-import { WORDMARK_PATHS, WORDMARK_WIDTH } from "@openbot/brand/wordmark-shape";
+import { APP_LOGO_CORNER, APP_LOGO_SIZE } from "@openbot/brand/app-logo-shape";
 import { BRAND_ROUTE } from "./brand-page";
 
-export const BRAND_ZIP_FILE = "crewdesk-brand.zip";
+export const BRAND_ZIP_FILE = "openbot-brand.zip";
 
 type IconColor = "lilac" | "white" | "black";
 type IconShape = "rounded" | "square";
 type Ink = "dark" | "light";
 export type BrandSpace = "tight" | "safe";
 
-const FILL: Record<IconColor, string> = { lilac: "#7c3aed", white: "#ffffff", black: "#0a0a0a" };
-const TILE: Record<IconColor, string> = { lilac: APP_LOGO_TILE_HEX, white: APP_LOGO_TILE_HEX, black: "#f4f4f5" };
-const INK: Record<Ink, string> = { dark: "#0a0a0a", light: "#ffffff" };
+const TILE: Record<IconColor, string> = { lilac: "#1a1a1a", white: "#1a1a1a", black: "#fafafa" };
+const MARK: Record<IconColor, string> = { lilac: "#d6adf2", white: "#ffffff", black: "#040007" };
+const INK: Record<Ink, string> = { dark: "#040007", light: "#ffffff" };
 const COLOR_NAME: Record<IconColor, string> = { lilac: "Lilac", white: "White", black: "Black" };
+const WORDMARK_WIDTH = 560;
 
 export interface BrandAsset {
   readonly file: string;
@@ -31,31 +24,25 @@ export interface BrandAsset {
 }
 
 const LOCKUP_GAP = 84;
-const LOCKUP_BASELINE = 184;
+const LOCKUP_BASELINE = 162;
 const CLEAR_SPACE = APP_LOGO_SIZE / 2;
 
 function mark(color: IconColor, shape: IconShape, x: number, y: number): string {
   const corner = shape === "rounded" ? APP_LOGO_CORNER : 0;
-  const wisps = APP_LOGO_WISP_PATHS.map(
-    (d) =>
-      `<path d="${d}" fill="none" stroke="${FILL[color]}" stroke-opacity=".48" stroke-width="2.8" stroke-linecap="round"/>`,
-  ).join("");
   return [
     `<g transform="translate(${x} ${y})">`,
     `<rect width="${APP_LOGO_SIZE}" height="${APP_LOGO_SIZE}" rx="${corner}" fill="${TILE[color]}"/>`,
-    `<path d="${APP_LOGO_MARK_PATH}" fill="${FILL[color]}"/>`,
-    `<path d="${APP_LOGO_CROWN_PATH}" fill="${FILL[color]}"/>`,
-    wisps,
-    "</g>",
+    `<g fill="${MARK[color]}">`,
+    `<rect x="58" y="58" width="52" height="52" rx="14"/>`,
+    `<rect x="130" y="58" width="52" height="52" rx="14"/>`,
+    `<rect x="58" y="130" width="52" height="52" rx="14"/>`,
+    `<rect x="130" y="130" width="52" height="52" rx="14"/>`,
+    "</g></g>",
   ].join("");
 }
 
 function wordmark(ink: Ink, x: number, y: number): string {
-  const paths = [WORDMARK_PATHS.light, WORDMARK_PATHS.medium]
-    .filter((d) => d.length > 0)
-    .map((d) => `<path d="${d}"/>`)
-    .join("");
-  return [`<g transform="translate(${x} ${y})" fill="${INK[ink]}">`, paths, "</g>"].join("");
+  return `<text x="${x}" y="${y}" fill="${INK[ink]}" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="132" font-weight="600" letter-spacing="-0.04em">Agents</text>`;
 }
 
 function svgDocument(width: number, height: number, body: string): string {
@@ -64,7 +51,7 @@ function svgDocument(width: number, height: number, body: string): string {
 
 function iconAsset(color: IconColor, shape: IconShape): BrandAsset {
   return {
-    file: shape === "rounded" ? `crewdesk-icon-${color}` : `crewdesk-icon-square-${color}`,
+    file: shape === "rounded" ? `openbot-icon-${color}` : `openbot-icon-square-${color}`,
     label: shape === "rounded" ? `${COLOR_NAME[color]} icon` : `${COLOR_NAME[color]} square`,
     svg: svgDocument(APP_LOGO_SIZE, APP_LOGO_SIZE, mark(color, shape, 0, 0)),
     width: APP_LOGO_SIZE,
@@ -78,7 +65,7 @@ function lockupAsset(color: IconColor, ink: Ink, space: BrandSpace): BrandAsset 
   const width = APP_LOGO_SIZE + LOCKUP_GAP + WORDMARK_WIDTH + pad * 2;
   const height = APP_LOGO_SIZE + pad * 2;
   return {
-    file: `crewdesk-logo-${color}-${ink}${space === "safe" ? "-clear-space" : ""}`,
+    file: `openbot-logo-${color}-${ink}${space === "safe" ? "-clear-space" : ""}`,
     label: `${COLOR_NAME[color]} icon, ${ink} name`,
     svg: svgDocument(
       width,

@@ -1,12 +1,5 @@
 import { createEffect, createSignal, flush, onCleanup } from "solid-js";
-import {
-  APP_LOGO_CORNER,
-  APP_LOGO_CROWN_PATH,
-  APP_LOGO_FLAME_PATHS,
-  APP_LOGO_MARK_PATH,
-  APP_LOGO_SIZE,
-  APP_LOGO_WISP_PATHS,
-} from "./app-logo-shape";
+import { APP_LOGO_CORNER, APP_LOGO_SIZE } from "./app-logo-shape";
 
 export type AppLogoAnimation = "none" | "blink" | "look-around" | "surprised";
 export type AppLogoVariant = "production" | "dev" | "preview";
@@ -168,7 +161,7 @@ export function AppLogo(props: AppLogoProps) {
       data-variant={props.variant}
       viewBox={`0 0 ${APP_LOGO_SIZE} ${APP_LOGO_SIZE}`}
       aria-hidden={props.interactive ? undefined : "true"}
-      aria-label={props.interactive ? "Animate crewdesk logo" : undefined}
+      aria-label={props.interactive ? "Animate logo" : undefined}
       role={props.interactive ? "button" : undefined}
       tabindex={props.interactive ? 0 : undefined}
       onClick={handleClick}
@@ -183,20 +176,11 @@ export function AppLogo(props: AppLogoProps) {
         rx={APP_LOGO_CORNER}
         ry={APP_LOGO_CORNER}
       />
-      <rect class="app-logo-frame" x="3.2" y="3.2" width="233.6" height="233.6" rx="47" ry="47" fill="none" />
-      <g class="app-logo-flames">
-        {APP_LOGO_FLAME_PATHS.map((d) => (
-          <path d={d} />
-        ))}
-      </g>
-      <g class="app-logo-mark app-logo-eye-motion">
-        <path class="app-logo-letter" d={APP_LOGO_MARK_PATH} />
-        <path class="app-logo-letter" d={APP_LOGO_CROWN_PATH} />
-        <g class="app-logo-wisps">
-          {APP_LOGO_WISP_PATHS.map((d) => (
-            <path d={d} />
-          ))}
-        </g>
+      <g class="app-logo-generic">
+        <rect x="58" y="58" width="52" height="52" rx="14" />
+        <rect x="130" y="58" width="52" height="52" rx="14" />
+        <rect x="58" y="130" width="52" height="52" rx="14" />
+        <rect x="130" y="130" width="52" height="52" rx="14" />
       </g>
     </svg>
   );
