@@ -30,7 +30,7 @@ export const DEFAULT_APP_LOGO_COLOR: AppLogoColor = "lavender";
  * renderers set `--openbot-logo-production` to it, so the icon and the logos show the same color.
  */
 export const APP_LOGO_COLOR_HEX = {
-  lavender: "#7c3aed",
+  lavender: "#3fd0ff",
   green: "#7cc68a",
   gold: "#dcba70",
   terracotta: "#cb9071",
@@ -43,7 +43,7 @@ export const APP_LOGO_COLOR_HEX = {
 } as const satisfies Record<AppLogoColor, `#${string}`>;
 
 /** The released eye color, `--openbot-logo-eye`. */
-export const DEFAULT_APP_LOGO_EYE_HEX = "#07070c";
+export const DEFAULT_APP_LOGO_EYE_HEX = "#0b0d12";
 
 /** The eye color of each choice. Every choice has a light body, so each one keeps the released eyes. */
 export const APP_LOGO_EYE_HEX = {

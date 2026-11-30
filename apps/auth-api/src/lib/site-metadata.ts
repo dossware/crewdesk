@@ -165,7 +165,7 @@ export function openBotRootHead(interLatinFont: string) {
       { name: "description", content: OPENBOT_SITE_DESCRIPTION },
       { name: "application-name", content: "crewdesk" },
       { name: "color-scheme", content: "dark" },
-      { name: "theme-color", content: "#07070c" },
+      { name: "theme-color", content: "#0b0d12" },
     ],
     links: [
       {

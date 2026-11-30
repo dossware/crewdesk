@@ -1,4 +1,4 @@
-import { isUpdateActivePhase } from "@openbot/contracts/ipc";
+import { ENABLED_MARKETPLACE, isEnabledConnector, isUpdateActivePhase } from "@openbot/contracts/ipc";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import { creditsRailWallet } from "@openbot/ui/features/credits/credits-store";
@@ -98,6 +98,14 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
   });
   function crmConnectorsAction(): ((button: HTMLElement) => void) | undefined {
     if (!crmShown()) return undefined;
+    if (
+      !isEnabledConnector("github") &&
+      !isEnabledConnector("slack") &&
+      !isEnabledConnector("discord") &&
+      !isEnabledConnector("telegram")
+    ) {
+      return undefined;
+    }
     return (button) => windowPage.openCrm(button, true);
   }
   const current = (): PageRailPage | null => {
@@ -148,10 +156,14 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       onCreditAskChange={creditAgents.changeAsk()}
       hiddenItems={layout.railHidden()}
       onHiddenChange={layout.setRailHidden}
-      onMarketplace={() => {
-        windowPage.leavePricing();
-        setSkillsMarketplaceOpen(true);
-      }}
+      onMarketplace={
+        ENABLED_MARKETPLACE
+          ? () => {
+              windowPage.leavePricing();
+              setSkillsMarketplaceOpen(true);
+            }
+          : undefined
+      }
       onSettings={(button) => (updateNotice() ? openAppSettings(button, "updates") : windowPage.openSettings(button))}
       settingsNotice={updateNotice()}
       logo={logo()}

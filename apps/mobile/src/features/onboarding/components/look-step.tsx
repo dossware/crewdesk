@@ -1,4 +1,4 @@
-import { AVATAR_COLOR_CHOICES, type AvatarColorChoice, isAvatarColorChoice } from "@openbot/brand/bloub-avatar";
+import { type AvatarColorChoice, ENABLED_AVATAR_COLOR_CHOICES, isAvatarColorChoice } from "@openbot/brand/bloub-avatar";
 import type { AvatarColor, AvatarHue } from "@openbot/contracts/ipc";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
@@ -34,10 +34,7 @@ const THROW = { duration: 170, easing: SPLASH_EASE_OUT, reduceMotion: ReduceMoti
 const SETTLE = { duration: 400, dampingRatio: 0.8, reduceMotion: ReduceMotion.Never };
 const ENTER_FROM = 0.6;
 const SWATCH_SIZE = 28;
-const COLOR_ROWS: readonly (readonly AvatarColorChoice[])[] = [
-  AVATAR_COLOR_CHOICES.slice(0, 9),
-  AVATAR_COLOR_CHOICES.slice(9),
-];
+const COLOR_ROWS: readonly (readonly AvatarColorChoice[])[] = [ENABLED_AVATAR_COLOR_CHOICES];
 const ARROW_SIZE = 44;
 
 export function LookStep({

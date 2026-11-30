@@ -9,7 +9,9 @@ import {
   type CustomProviderSummary,
   customProviderOfModel,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
+  ENABLED_CUSTOM_PROVIDERS,
   isCustomProviderHarness,
+  isEnabledProvider,
   isLocalOnlyProvider,
   type ProviderRuntimeStatus,
   type SaveCustomProviderInput,
@@ -80,11 +82,13 @@ export interface SetupProviderChoice {
 const INCLUDED_DESCRIPTION = "Included with OpenBot";
 
 const SETUP_PROVIDERS: Array<{ id: AgentProviderId; name: string; description: string | null }> =
-  AGENT_PROVIDER_DESCRIPTORS.filter((descriptor) => descriptor.id !== "acp").map((descriptor) => ({
-    id: descriptor.id,
-    name: descriptor.displayName,
-    description: descriptor.onboardingDescription === INCLUDED_DESCRIPTION ? null : descriptor.onboardingDescription,
-  }));
+  AGENT_PROVIDER_DESCRIPTORS.filter((descriptor) => descriptor.id !== "acp" && isEnabledProvider(descriptor.id)).map(
+    (descriptor) => ({
+      id: descriptor.id,
+      name: descriptor.displayName,
+      description: descriptor.onboardingDescription === INCLUDED_DESCRIPTION ? null : descriptor.onboardingDescription,
+    }),
+  );
 
 const PROVIDER_DESCRIPTION_KEYS: Readonly<Record<string, AppTextKey>> = {
   "Free models, no account needed": "onboarding.provider.freeModels",
@@ -214,7 +218,10 @@ export function createSetupProviders(
     },
   );
   const customInMore = () =>
-    Boolean(props.onAddCustomProvider) && (props.customProviders ?? []).length === 0 && !customRevealed();
+    ENABLED_CUSTOM_PROVIDERS &&
+    Boolean(props.onAddCustomProvider) &&
+    (props.customProviders ?? []).length === 0 &&
+    !customRevealed();
 
   function keepProviderRows(provider?: AgentProviderId): void {
     const kept = keptProviders() ?? planRowIds(providerRows().listed);

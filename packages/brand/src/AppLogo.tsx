@@ -2,6 +2,7 @@ import { createEffect, createSignal, flush, onCleanup } from "solid-js";
 import {
   APP_LOGO_CORNER,
   APP_LOGO_CROWN_PATH,
+  APP_LOGO_FLAME_PATHS,
   APP_LOGO_MARK_PATH,
   APP_LOGO_SIZE,
   APP_LOGO_WISP_PATHS,
@@ -183,6 +184,11 @@ export function AppLogo(props: AppLogoProps) {
         ry={APP_LOGO_CORNER}
       />
       <rect class="app-logo-frame" x="3.2" y="3.2" width="233.6" height="233.6" rx="47" ry="47" fill="none" />
+      <g class="app-logo-flames">
+        {APP_LOGO_FLAME_PATHS.map((d) => (
+          <path d={d} />
+        ))}
+      </g>
       <g class="app-logo-mark app-logo-eye-motion">
         <path class="app-logo-letter" d={APP_LOGO_MARK_PATH} />
         <path class="app-logo-letter" d={APP_LOGO_CROWN_PATH} />

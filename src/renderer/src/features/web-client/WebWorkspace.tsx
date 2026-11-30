@@ -28,6 +28,8 @@ import {
   decodeHostSignalHomeSettings,
   decodeHostTurnLimits,
   decodeHostVoiceModel,
+  ENABLED_MARKETPLACE,
+  isEnabledConnector,
   LEGACY_RESPONSE_STYLE,
   type McpSignInState,
   mediaApprovalDefaultModelUpdate,
@@ -1473,6 +1475,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   }
   function crmConnectorsAction(): ((button: HTMLElement) => void) | undefined {
     if (!crmSupported()) return undefined;
+    if (
+      !isEnabledConnector("github") &&
+      !isEnabledConnector("slack") &&
+      !isEnabledConnector("discord") &&
+      !isEnabledConnector("telegram")
+    ) {
+      return undefined;
+    }
     return (button) => {
       const id = server()?.id;
       if (!id) return;
@@ -3159,7 +3169,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               onCreditAskChange={creditAgents.changeAsk()}
               hiddenItems={layout.railHidden()}
               onHiddenChange={layout.setRailHidden}
-              onMarketplace={workspace.state.status === "online" ? openMarketplace : undefined}
+              onMarketplace={ENABLED_MARKETPLACE && workspace.state.status === "online" ? openMarketplace : undefined}
               onSettings={openAccountSettings}
               server={
                 <>

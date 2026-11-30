@@ -498,6 +498,7 @@
     "./features/conversation/BrowserPreviewSidebar": "./src/features/conversation/BrowserPreviewSidebar.tsx",
     "./styles/sliding-tabs.css": "./src/styles/sliding-tabs.css",
     "./styles/sr-only.css": "./src/styles/sr-only.css",
+    "./styles/fonts.css": "./src/styles/fonts.css",
     "./styles/action-menu.css": "./src/styles/action-menu.css",
     "./styles/confetti.css": "./src/styles/confetti.css",
     "./features/dynamic-island/dynamic-island.css": "./src/features/dynamic-island/dynamic-island.css",

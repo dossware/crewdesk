@@ -1,6 +1,5 @@
 import type { ExpressionId } from "@norbert_bodziony/bloub";
 import {
-  AVATAR_COLOR_CHOICES,
   AVATAR_EXPRESSIONS,
   type AvatarColorChoice,
   type AvatarColorPresetId,
@@ -10,6 +9,7 @@ import {
   avatarHueForColor,
   avatarStyleForSeed,
   bloubAvatarProfile,
+  ENABLED_AVATAR_COLOR_CHOICES,
   isAvatarColorChoice,
   SUPPORTED_AVATAR_SILHOUETTES,
   type SupportedAvatarSilhouetteId,
@@ -55,6 +55,9 @@ const PRESET_LABELS = {
   brown: "mobile.agent.appearance.hue.brown",
   sand: "mobile.agent.appearance.hue.sand",
   grey: "mobile.agent.appearance.hue.grey",
+  electric: "mobile.agent.appearance.hue.cyan",
+  steel: "mobile.agent.appearance.hue.grey",
+  crimson: "mobile.agent.appearance.hue.red",
 } as const satisfies Record<AvatarColorPresetId, MobileTextKey>;
 
 export function avatarColorChoiceLabel(choice: AvatarColorChoice): MobileTextKey {
@@ -476,7 +479,7 @@ const AvatarColorOptions = memo(function AvatarColorOptions({
         accessibilityRole="radiogroup"
         accessibilityLabel={t("mobile.agent.appearance.color")}
       >
-        {AVATAR_COLOR_CHOICES.map((choice) => {
+        {ENABLED_AVATAR_COLOR_CHOICES.map((choice) => {
           const checked = isAvatarColorChoice(choice, hue, color);
           return (
             <ChoiceCell

@@ -1,6 +1,6 @@
 /* crewdesk mark: a dark tile with a glowing crown-shaped C. */
 .app-logo {
-  --app-logo-background: var(--openbot-logo-tile, #07070c);
+  --app-logo-background: var(--openbot-logo-tile, #0b0d12);
   --app-logo-mark: var(--openbot-logo-production);
   position: relative;
   display: inline-block;
@@ -44,15 +44,25 @@
 .app-logo-wisps {
   fill: none;
   stroke: var(--app-logo-mark);
-  stroke-opacity: 0.48;
+  stroke-opacity: 0.58;
   stroke-width: 2.8px;
   stroke-linecap: round;
   pointer-events: none;
 }
 
+.app-logo-flames {
+  fill: var(--app-logo-mark);
+  opacity: 0.42;
+  pointer-events: none;
+  transform-origin: 96px 188px;
+  filter: blur(0.4px) drop-shadow(0 0 10px color-mix(in srgb, var(--app-logo-mark) 80%, transparent));
+  animation: app-logo-flame-flicker 2.8s ease-in-out infinite;
+}
+
 .app-logo-mark {
   transform-origin: 50% 54%;
-  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--app-logo-mark) 55%, transparent));
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--app-logo-mark) 70%, transparent))
+    drop-shadow(0 0 16px color-mix(in srgb, var(--app-logo-mark) 45%, transparent));
 }
 
 .app-logo-eye-motion {
@@ -197,7 +207,26 @@
   }
 }
 
+@keyframes app-logo-flame-flicker {
+  0%,
+  100% {
+    opacity: 0.34;
+    transform: scaleY(1);
+  }
+
+  50% {
+    opacity: 0.58;
+    transform: scaleY(1.08) translateY(-1.5px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .app-logo-flames {
+    animation: none;
+    transform: none;
+    opacity: 0.42;
+  }
+
   .app-logo[data-animation] .app-logo-mark,
   .app-logo[data-click-reaction] .app-logo-mark,
   .app-logo[data-easter-egg] .app-logo-mark,

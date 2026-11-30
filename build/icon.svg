@@ -9,15 +9,22 @@
       </feMerge>
     </filter>
   </defs>
-  <rect width="240" height="240" rx="50" fill="#07070c"/>
-  <rect x="3.2" y="3.2" width="233.6" height="233.6" rx="47" fill="none" stroke="#7c3aed" stroke-opacity=".38" stroke-width="1.5"/>
-  <g filter="url(#glow)" fill="#7c3aed">
+  <rect width="240" height="240" rx="50" fill="#0b0d12"/>
+  <rect x="3.2" y="3.2" width="233.6" height="233.6" rx="47" fill="none" stroke="#3fd0ff" stroke-opacity=".38" stroke-width="1.5"/>
+  <g filter="url(#glow)" opacity=".9">
+    <path d="M 70.23 184.95 C 72.90 167.99 44.32 153.01 42.58 153.99 C 40.84 154.98 40.75 181.17 56.31 192.83 Z" fill="#3fd0ff" fill-opacity=".42"/>
+    <path d="M 65.20 210.72 C 81.02 178.75 93.87 118.71 92.00 118.00 C 90.13 117.29 62.35 165.99 52.11 205.77 Z" fill="#3fd0ff" fill-opacity=".42"/>
+    <path d="M 76.46 201.21 C 98.80 184.84 109.62 149.17 108.00 148.00 C 106.38 146.83 78.22 172.03 68.35 195.37 Z" fill="#3fd0ff" fill-opacity=".42"/>
+    <path d="M 48.71 189.51 C 55.41 169.47 63.90 132.61 62.00 132.00 C 60.10 131.39 45.88 162.14 40.14 186.76 Z" fill="#3fd0ff" fill-opacity=".42"/>
+  </g>
+  <g filter="url(#glow)" fill="#3fd0ff">
     <path d="M 172.25 170.32 A 72.00 72.00 0 1 1 172.25 85.68 A 15.00 15.00 0 1 1 147.98 103.31 A 42.00 42.00 0 1 0 147.98 152.69 A 15.00 15.00 0 1 1 172.25 170.32 Z"/>
     <path d="M 152.15 66.94 L 140.34 55.64 L 129.98 37.40 L 114.00 50.00 L 96.29 27.55 L 87.32 54.70 L 68.00 48.33 L 64.51 69.01 L 57.26 83.67 L 65.14 89.83 A 62.00 62.00 0 0 0 146.85 75.42 Z"/>
   </g>
-  <g fill="none" stroke="#7c3aed" stroke-opacity=".48" stroke-width="2.8" stroke-linecap="round">
-    <path d="M 43.31 160.96 Q 56.13 202.07 102.31 211.18"/>
-    <path d="M 59.01 177.52 Q 77.29 218.86 125.97 213.16"/>
-    <path d="M 33.25 142.24 Q 41.19 180.90 72.67 194.15"/>
+  <g fill="none" stroke="#3fd0ff" stroke-opacity=".58" stroke-width="2.8" stroke-linecap="round">
+    <path d="M 43.31 160.96 Q 47.09 202.31 110.86 217.95"/>
+    <path d="M 59.01 177.52 Q 68.41 221.47 137.81 216.87"/>
+    <path d="M 32.80 139.41 Q 30.86 176.00 69.26 194.32"/>
+    <path d="M 80.00 186.89 Q 95.70 214.08 143.22 200.32"/>
   </g>
 </svg>

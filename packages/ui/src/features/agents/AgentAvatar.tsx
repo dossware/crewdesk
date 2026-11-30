@@ -116,10 +116,16 @@ export function AgentAvatar(props: AgentAvatarProps) {
   );
   const className = () => `agent-avatar agent-avatar-motion-${motion()} ${props.class ?? ""}`;
   const ambientMotion = useAmbientMotion();
+  const glowColor = createMemo(() => bloubAvatarProfile(seed(), hue(), color()).color);
+  const withGlow = (style?: Record<string, string>): Record<string, string> => ({
+    ...style,
+    "--agent-avatar-glow-color": glowColor(),
+  });
   const breathe = () => (PLUSH_MOODS[mood()].busy && ambientMotion() ? PHOTO_BREATHE : undefined);
   const photoStyle = (): Record<string, string> => {
     const amount = breathe();
-    return amount ? { ...props.style, "--agent-avatar-breathe": amount } : { ...props.style };
+    const base = amount ? { ...props.style, "--agent-avatar-breathe": amount } : { ...props.style };
+    return withGlow(base);
   };
   return (
     <Show
@@ -140,7 +146,7 @@ export function AgentAvatar(props: AgentAvatarProps) {
           activity={props.activity ?? null}
           eyeScale={props.eyeScale}
           class={className()}
-          style={props.style}
+          style={withGlow(props.style)}
         />
       }
     >

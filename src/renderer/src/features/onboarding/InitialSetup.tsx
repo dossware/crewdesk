@@ -7,6 +7,7 @@ import {
   agentProviderName,
   type DesktopPlatform,
   type InvitePreview,
+  isEnabledProvider,
   type JoinServerInput,
 } from "@openbot/contracts/ipc";
 import { Button, Dialog, ErrorReference, Textarea } from "@openbot/ui";
@@ -35,9 +36,9 @@ interface InitialSetupProps extends SetupProviderProps {
 
 type SetupRoute = "local" | "remote";
 
-const PROVIDERS: Array<{ id: AgentProviderId; name: string }> = AGENT_PROVIDERS.filter((id) => id !== "acp").map(
-  (id) => ({ id, name: agentProviderName(id) }),
-);
+const PROVIDERS: Array<{ id: AgentProviderId; name: string }> = AGENT_PROVIDERS.filter(
+  (id) => id !== "acp" && isEnabledProvider(id),
+).map((id) => ({ id, name: agentProviderName(id) }));
 
 const TEXT_MARKER = "\u0000";
 

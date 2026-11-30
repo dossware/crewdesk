@@ -22,6 +22,7 @@ import {
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   defaultProviderModel,
+  ENABLED_CUSTOM_PROVIDERS,
   isCustomProviderHarness,
   isReasoningEffort,
   PICKER_PROVIDERS,
@@ -116,7 +117,9 @@ type RailId = AgentProviderId | "custom";
 
 const CUSTOM_RAIL = "custom" as const;
 
-const PROVIDERS: readonly RailId[] = [...PICKER_PROVIDERS, CUSTOM_RAIL];
+const PROVIDERS: readonly RailId[] = ENABLED_CUSTOM_PROVIDERS
+  ? [...PICKER_PROVIDERS, CUSTOM_RAIL]
+  : [...PICKER_PROVIDERS];
 
 type RailKey = RailId | `${AgentProviderId}:${string}`;
 

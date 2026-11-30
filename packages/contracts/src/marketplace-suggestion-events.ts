@@ -31,3 +31,23 @@ export function marketplaceSuggestionEvent(message: ConversationMessage): Market
   const appId = message.itemType.slice(MARKETPLACE_SUGGESTION_ITEM_TYPE_PREFIX.length);
   return isPluginSlug(appId) ? { appId } : null;
 }
+
+/** Connectors shown in the UI. Re-enable by adding ids from CONNECTOR_IDS. */
+export const ENABLED_CONNECTORS: readonly ConnectorId[] = [];
+
+export function isEnabledConnector(id: string): boolean {
+  return ENABLED_CONNECTORS.some((enabled) => enabled === id);
+}
+
+export const OPTIONAL_FEATURES = ["marketplace", "custom-providers"] as const;
+export type OptionalFeatureId = (typeof OPTIONAL_FEATURES)[number];
+
+/** User-visible optional integrations. Add ids from OPTIONAL_FEATURES to re-enable. */
+export const ENABLED_OPTIONAL_FEATURES: readonly OptionalFeatureId[] = [];
+
+export function isEnabledOptionalFeature(id: OptionalFeatureId): boolean {
+  return ENABLED_OPTIONAL_FEATURES.some((enabled) => enabled === id);
+}
+
+export const ENABLED_MARKETPLACE = isEnabledOptionalFeature("marketplace");
+export const ENABLED_CUSTOM_PROVIDERS = isEnabledOptionalFeature("custom-providers");

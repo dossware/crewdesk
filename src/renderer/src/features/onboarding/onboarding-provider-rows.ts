@@ -1,4 +1,4 @@
-import type { AgentProviderId } from "@openbot/contracts/ipc";
+import { type AgentProviderId, isEnabledProvider } from "@openbot/contracts/ipc";
 import type { ProviderPickerOption } from "@openbot/ui/components/ProviderPicker";
 
 const POPULAR_PROVIDERS: readonly AgentProviderId[] = ["codex", "claude", "antigravity"];
@@ -30,7 +30,8 @@ export function onboardingProviderRows(
   hostProviders = false,
 ): OnboardingProviderRows {
   const has = (option: ProviderPickerOption) => userHasProvider(option, hostProviders);
-  const plans = options.filter((option) => option.id !== FREE_PROVIDER);
+  const visible = options.filter((option) => isEnabledProvider(option.id));
+  const plans = visible.filter((option) => option.id !== FREE_PROVIDER);
   const connected = popularFirst(plans.filter((option) => option.state === "available"));
   const notReady = popularFirst(plans.filter((option) => has(option) && option.state !== "available"));
   const popular = POPULAR_PROVIDERS.flatMap((id) => {
@@ -43,7 +44,7 @@ export function onboardingProviderRows(
   const listedPlans = [...keptRows, ...ruled.filter((option) => !kept.includes(option.id))];
   const listedIds = new Set(listedPlans.map((option) => option.id));
   const hidden = plans.filter((option) => !listedIds.has(option.id));
-  const free = options.filter((option) => option.id === FREE_PROVIDER);
+  const free = visible.filter((option) => option.id === FREE_PROVIDER);
   return {
     listed: includeFree ? [...listedPlans, ...free] : listedPlans,
     hidden: [

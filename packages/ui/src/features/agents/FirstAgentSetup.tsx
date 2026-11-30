@@ -18,9 +18,9 @@ import type { AppTextKey, AppTranslate } from "@openbot/i18n";
 import { Button, Field, Input, Textarea } from "@openbot/ui";
 import { createSignal, For, onSettled, Show } from "solid-js";
 import {
-  AVATAR_COLOR_CHOICES,
   avatarHeadColor,
   avatarSeedForFace,
+  ENABLED_AVATAR_COLOR_CHOICES,
   isAvatarColorChoice,
   type SupportedAvatarSilhouetteId,
 } from "../../bloub-avatar";
@@ -445,7 +445,7 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
                   style={{ background: avatarHeadColor(props.value.avatarSeed, null) }}
                 />
               </Button>
-              <For each={AVATAR_COLOR_CHOICES}>
+              <For each={ENABLED_AVATAR_COLOR_CHOICES}>
                 {(option) => (
                   <Button
                     variant="ghost"

@@ -170,11 +170,10 @@ export function createProviderRow(option: () => ProviderPickerOption, host: Prov
         !apiKeyOffered());
   const apiKeyOffered = () =>
     Boolean(host.onSignInProvider) &&
-    ((option().id === "antigravity" && browserConnect() && runtimeStatus()?.phase === "ready") ||
-      ((option().id === "claude" || option().id === "codex") &&
-        option().keyStatus !== undefined &&
-        runtimeReady() &&
-        state() !== "not-installed"));
+    (option().id === "claude" || option().id === "codex" || option().id === "antigravity") &&
+    option().keyStatus !== undefined &&
+    (option().id === "antigravity" || runtimeReady()) &&
+    state() !== "not-installed";
   const freeKey = () =>
     option().id === "opencode" && (option().keyStatus === "missing" || option().keyStatus === "unreadable");
   return {

@@ -548,11 +548,15 @@ export function agentProviderCliName(provider: AgentProviderId): string {
   return AGENT_PROVIDER_DESCRIPTOR_TABLE[provider].cliName;
 }
 
-export const PICKER_PROVIDERS: readonly AgentProviderId[] = AGENT_PROVIDER_DESCRIPTORS.filter(
-  (descriptor) => descriptor.id !== "acp",
-)
-  .sort((left, right) => left.pickerOrder - right.pickerOrder)
-  .map((descriptor) => descriptor.id);
+/** Providers shown in pickers, onboarding, and settings. Re-enable others from AGENT_PROVIDERS here. */
+export const ENABLED_PROVIDERS = ["claude", "antigravity", "codex"] as const satisfies readonly AgentProviderId[];
+export type EnabledProviderId = (typeof ENABLED_PROVIDERS)[number];
+
+export function isEnabledProvider(value: unknown): value is EnabledProviderId {
+  return isOneOf(ENABLED_PROVIDERS, value);
+}
+
+export const PICKER_PROVIDERS: readonly AgentProviderId[] = ENABLED_PROVIDERS;
 
 export const MANAGED_RUNTIME_PROVIDERS = [
   "codex",

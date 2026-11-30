@@ -15,9 +15,21 @@
   padding: 32px 24px var(--openbot-space-4);
   background:
     radial-gradient(ellipse at 50% 28%, color-mix(in srgb, var(--openbot-accent) 22%, transparent), transparent 58%),
+    radial-gradient(
+      ellipse 70% 42% at 50% 100%,
+      color-mix(in srgb, var(--openbot-accent) 16%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 36% 28% at 8% 92%,
+      color-mix(in srgb, var(--openbot-accent) 10%, transparent),
+      transparent 70%
+    ),
     linear-gradient(var(--openbot-hero-grid-line) 1px, transparent 1px),
     linear-gradient(90deg, var(--openbot-hero-grid-line) 1px, transparent 1px), var(--openbot-bg-canvas);
   background-size:
+    auto,
+    auto,
     auto,
     40px 40px,
     40px 40px,
@@ -48,6 +60,63 @@
   display: block;
   width: 80px;
   height: 80px;
+  position: relative;
+  z-index: 0;
+  overflow: visible;
+}
+
+.account-login-logo::before,
+.account-login-logo::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.account-login-logo::before {
+  inset: -18% -30% -48%;
+  background:
+    radial-gradient(
+      ellipse 42% 62% at 50% 78%,
+      color-mix(in srgb, var(--openbot-accent) 55%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 28% 50% at 36% 62%,
+      color-mix(in srgb, var(--openbot-accent-hover) 40%, transparent),
+      transparent 68%
+    ),
+    radial-gradient(
+      ellipse 24% 46% at 64% 70%,
+      color-mix(in srgb, var(--openbot-accent) 32%, transparent),
+      transparent 70%
+    );
+  filter: blur(12px);
+  animation: account-login-flame 4s ease-in-out infinite;
+}
+
+.account-login-logo::after {
+  inset: 40% 22% -36% 18%;
+  background: radial-gradient(
+    ellipse 50% 80% at 50% 80%,
+    color-mix(in srgb, var(--openbot-accent-hover) 45%, transparent),
+    transparent 72%
+  );
+  filter: blur(8px);
+  animation: account-login-flame 3.2s ease-in-out infinite reverse;
+}
+
+@keyframes account-login-flame {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: translateY(0) scale(1);
+  }
+
+  50% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.05, 1.1);
+  }
 }
 
 .account-login-brand-text {
@@ -73,7 +142,25 @@
   line-height: 1;
   text-indent: 0.08em;
   text-transform: uppercase;
-  text-shadow: 0 0 16px color-mix(in srgb, var(--openbot-accent) 70%, transparent);
+  text-shadow:
+    0 0 12px color-mix(in srgb, var(--openbot-accent) 85%, transparent),
+    0 0 28px color-mix(in srgb, var(--openbot-accent) 50%, transparent);
+  animation: account-login-tagline-glow 3.6s ease-in-out infinite;
+}
+
+@keyframes account-login-tagline-glow {
+  0%,
+  100% {
+    text-shadow:
+      0 0 12px color-mix(in srgb, var(--openbot-accent) 75%, transparent),
+      0 0 24px color-mix(in srgb, var(--openbot-accent) 40%, transparent);
+  }
+
+  50% {
+    text-shadow:
+      0 0 16px color-mix(in srgb, var(--openbot-accent-hover) 95%, transparent),
+      0 0 32px color-mix(in srgb, var(--openbot-accent) 60%, transparent);
+  }
 }
 
 .account-login {
@@ -157,9 +244,11 @@
   color: var(--openbot-text-on-light);
   font-size: var(--openbot-text-md);
   font-weight: 650;
+  box-shadow: 0 0 18px color-mix(in srgb, var(--openbot-accent) 28%, transparent);
   transition:
     background-color var(--openbot-duration-hover) ease,
     border-color var(--openbot-duration-hover) ease,
+    box-shadow var(--openbot-duration-hover) ease,
     transform var(--openbot-duration-fast) cubic-bezier(0.23, 1, 0.32, 1);
 }
 
@@ -228,8 +317,11 @@
 }
 
 .account-login-form input:not(.otp-input-native):focus {
-  border-color: var(--openbot-border-focus);
+  border-color: var(--openbot-accent);
   background: var(--openbot-bg-surface);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--openbot-accent) 50%, transparent),
+    0 0 16px color-mix(in srgb, var(--openbot-accent) 28%, transparent);
 }
 
 .account-login-form input:not(.otp-input-native)[aria-invalid="true"] {
@@ -1649,4 +1741,18 @@ body,
 
 .account-login-code-action-change > svg[class~="lucide-arrow-left"]:dir(rtl) {
   transform: scaleX(-1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-login-logo::before,
+  .account-login-logo::after,
+  .account-login-tagline {
+    animation: none;
+  }
+
+  .account-login-logo::before,
+  .account-login-logo::after {
+    transform: none;
+    opacity: 0.85;
+  }
 }

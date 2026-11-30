@@ -4,6 +4,7 @@ import {
   type AgentProviderId,
   type AgentStatus,
   agentProviderName,
+  isEnabledProvider,
   isLocalOnlyProvider,
   type ProviderApiKeyStatus,
   type ProviderRuntimeStatus,
@@ -33,6 +34,7 @@ export function createSettingsGeneralStore(props: GeneralStoreProps) {
     AGENT_PROVIDERS.filter(
       (provider) =>
         provider !== "acp" &&
+        isEnabledProvider(provider) &&
         (!props.providerHostName ||
           !isLocalOnlyProvider(provider) ||
           props.agentStatus?.providers?.some((candidate) => candidate.id === provider) === true),
@@ -57,8 +59,10 @@ export function createSettingsGeneralStore(props: GeneralStoreProps) {
           ? props.openCodeKeyStatus?.()
           : provider === "claude"
             ? props.claudeKeyStatus?.()
-            : provider === "antigravity" && agent?.apiKeyInUse
-              ? ("saved" as const)
+            : provider === "antigravity"
+              ? agent?.apiKeyInUse
+                ? ("saved" as const)
+                : ("missing" as const)
               : provider === "codex" && props.providerHostName
                 ? props.codexKeyStatus?.()
                 : (provider === "codex" || provider === "muse") && !props.providerHostName

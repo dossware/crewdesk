@@ -72,8 +72,8 @@
   @variant dark {
     /* biome-ignore lint/suspicious/noDuplicateCustomProperties: Theme variants intentionally share semantic token names. */
     --openbot-bg-canvas: #1a1a1a;
-    --openbot-bg-native-canvas: #07070c;
-    --openbot-bg-native-sidebar: #07070c;
+    --openbot-bg-native-canvas: #0b0d12;
+    --openbot-bg-native-sidebar: #0b0d12;
     --openbot-bg-sidebar: #1a1a1a;
     --openbot-bg-surface: #212121;
     --openbot-bg-surface-raised: #242424;
@@ -86,14 +86,14 @@
     --openbot-text-secondary: #dcdcdc;
     --openbot-text-muted: #979797;
     --openbot-text-dim: #6a6a6a;
-    --openbot-text-on-accent: #ffffff;
+    --openbot-text-on-accent: #0b0d12;
     --openbot-text-on-light: #141414;
     --openbot-text-on-status: #07130c;
     --openbot-action: #f0f0f0;
     --openbot-action-foreground: #141414;
-    --openbot-accent: #007cf7;
-    --openbot-accent-text: #42a0ff;
-    --openbot-logo-production: #d6adf2;
+    --openbot-accent: #3fd0ff;
+    --openbot-accent-text: #7fe7ff;
+    --openbot-logo-production: #3fd0ff;
     --openbot-logo-eye: #040007;
     --openbot-credit-star-fill: #d0afed;
     --openbot-paper: #f0f0f0;
@@ -102,7 +102,7 @@
     --openbot-paper-border: rgba(20, 20, 20, 0.14);
     --openbot-success: #31cf76;
     --openbot-warning: #ff9412;
-    --openbot-danger: #fd2f3b;
+    --openbot-danger: #ef233c;
     --openbot-success-text: #31cf76;
     --openbot-warning-text: #ff9412;
     --openbot-danger-text: #ff6069;

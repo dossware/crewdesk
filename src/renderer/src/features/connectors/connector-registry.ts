@@ -1,4 +1,5 @@
 import type { ServerSummary } from "@openbot/contracts/ipc";
+import { isEnabledConnector } from "@openbot/contracts/ipc";
 import { CONNECTOR_IDS, type ConnectorId } from "@openbot/ui/features/connectors/connectors";
 import { createEffect, createMemo, untrack } from "solid-js";
 import { serverRoleCanAdminister } from "../servers/server-capabilities";
@@ -36,15 +37,23 @@ export function createConnectorSet(transports: ConnectorTransports, options: Mes
   const set: ConnectorSet = {};
   const { messaging } = transports;
   if (messaging) {
-    set.slack = createMessagingConnector("slack", messaging, options);
-    set.discord = createMessagingConnector("discord", messaging, options);
-    set.telegram = createMessagingConnector("telegram", messaging, options);
+    if (isEnabledConnector("slack")) set.slack = createMessagingConnector("slack", messaging, options);
+    if (isEnabledConnector("discord")) set.discord = createMessagingConnector("discord", messaging, options);
+    if (isEnabledConnector("telegram")) set.telegram = createMessagingConnector("telegram", messaging, options);
   }
-  if (transports.whatsapp) set.whatsapp = createWhatsAppConnector(transports.whatsapp, options);
-  if (transports.github) set.github = createGitHubConnector(transports.github, options.hostName);
-  if (transports.onePassword) set.onepassword = createOnePasswordConnector(transports.onePassword, options.hostName);
-  if (transports.bitwarden) set.bitwarden = createBitwardenConnector(transports.bitwarden, options.hostName);
-  if (transports.passwordManagers) {
+  if (transports.whatsapp && isEnabledConnector("whatsapp")) {
+    set.whatsapp = createWhatsAppConnector(transports.whatsapp, options);
+  }
+  if (transports.github && isEnabledConnector("github")) {
+    set.github = createGitHubConnector(transports.github, options.hostName);
+  }
+  if (transports.onePassword && isEnabledConnector("onepassword")) {
+    set.onepassword = createOnePasswordConnector(transports.onePassword, options.hostName);
+  }
+  if (transports.bitwarden && isEnabledConnector("bitwarden")) {
+    set.bitwarden = createBitwardenConnector(transports.bitwarden, options.hostName);
+  }
+  if (transports.passwordManagers && isEnabledConnector("protonpass")) {
     set.protonpass = createPasswordManagerConnector("protonpass", transports.passwordManagers, options.hostName);
   }
   return set;
@@ -69,7 +78,7 @@ export function createConnectorRegistry(
   const entries = createMemo((): readonly ConnectorEntry[] => {
     const current = server();
     const set = current?.kind === "local" ? sets.computer : sets.server;
-    return CONNECTOR_IDS.map((id): ConnectorEntry => {
+    return CONNECTOR_IDS.filter(isEnabledConnector).map((id): ConnectorEntry => {
       const access = connectorAccess(id, current);
       if (access !== "available") return { id, access };
       const controller = set[id];
@@ -80,7 +89,7 @@ export function createConnectorRegistry(
   const reachable = () => {
     const current = server();
     const set = current?.kind === "local" ? sets.computer : sets.server;
-    return CONNECTOR_IDS.flatMap((id) => {
+    return CONNECTOR_IDS.filter(isEnabledConnector).flatMap((id) => {
       const controller = set[id];
       return controller && connectorAccess(id, current) === "available" ? [controller] : [];
     });

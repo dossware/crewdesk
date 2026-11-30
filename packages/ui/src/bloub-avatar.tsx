@@ -20,6 +20,7 @@ export {
   avatarStyleForSeed,
   type BloubAvatarProfile,
   bloubAvatarProfile,
+  ENABLED_AVATAR_COLOR_CHOICES,
   isAvatarColorChoice,
   SUPPORTED_AVATAR_SILHOUETTES,
   type SupportedAvatarSilhouetteId,

@@ -1,5 +1,6 @@
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/inter/wght-italic.css";
+@import "@openbot/ui/styles/fonts.css";
 @import "tailwindcss";
 @import "@openbot/brand/tokens.css";
 @import "@openbot/brand/tokens-light.css";
