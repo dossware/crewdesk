@@ -18,6 +18,7 @@
     "scripts/**/*.ts",
     "vite.config.ts",
     "renderer-preview-alias.ts",
+    "self-hosted-worker.ts",
     "render-content-images.ts",
     "vitest.config.ts"
   ]

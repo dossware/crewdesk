@@ -9,10 +9,12 @@ import { contentImages } from "./content-images";
 import { DEVELOPMENT_APNS_PATH, developmentApnsProxy } from "./dev-apns-proxy";
 import { developmentNetworkRequestAllowed } from "./dev-network-access";
 import { rendererPreviewAlias, rendererWebAlias } from "./renderer-preview-alias";
+import { isSelfHostedBuild, SELF_HOSTED_VARS, stripCloudflareOnlyBindings } from "./self-hosted-worker";
 import { readLocalRuntimeVars } from "./src/server/runtime-env";
 
 export default defineConfig(({ command }) => {
   const port = readApiPort(process.env.OPENBOT_API_PORT);
+  const selfHosted = isSelfHostedBuild(process.env);
   const localRuntimeVars: Record<string, string> =
     command === "serve"
       ? { CF_ACCESS_TEAM_DOMAIN: "", CF_ACCESS_ADMIN_AUD: "", ...readLocalRuntimeVars(process.env) }
@@ -54,7 +56,8 @@ export default defineConfig(({ command }) => {
           if (command === "serve") {
             config.services = config.services?.filter((service) => service.binding !== "EMAIL_RELAY");
           }
-          return { vars: { ...config.vars, ...localRuntimeVars } };
+          if (selfHosted) stripCloudflareOnlyBindings(config);
+          return { vars: { ...config.vars, ...(selfHosted ? SELF_HOSTED_VARS : {}), ...localRuntimeVars } };
         },
       }),
       lazyLanguageCatalogs(),

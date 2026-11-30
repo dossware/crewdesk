@@ -1,0 +1,63 @@
+#!/bin/sh
+# crewdesk-web: runs the account service and the web client (apps/auth-api) with workerd.
+# Data (accounts, sessions, avatars, generated keys) lives in $CREWDESK_DATA_DIR.
+set -eu
+
+APP_DIR=${CREWDESK_APP_DIR:-/app}
+DATA_DIR=${CREWDESK_DATA_DIR:-/data}
+PORT=${PORT:-3100}
+
+: "${PUBLIC_URL:?PUBLIC_URL is required: the address people open, such as http://localhost:3100}"
+: "${SIGNAL_URL:?SIGNAL_URL is required: the Signal address browsers and hosts use, such as ws://localhost:8081/v1/signal}"
+: "${REMOTE_AUTH_WEBHOOK_SECRET:?REMOTE_AUTH_WEBHOOK_SECRET is required: the same value as on crewdesk-signal}"
+: "${REMOTE_AUTH_WEBHOOK_URL:?REMOTE_AUTH_WEBHOOK_URL is required: Signal's /internal/auth-events, such as http://crewdesk-signal:8081/internal/auth-events}"
+
+mkdir -p "$DATA_DIR/state"
+umask 077
+
+# Ticket keys and service secrets: generated on the first start unless they are given.
+GENERATED="$DATA_DIR/generated.env"
+if [ ! -s "$GENERATED" ]; then
+  node "$APP_DIR/generate-ticket-keys.mjs" "${REMOTE_TICKET_KEY_ID:-crewdesk-1}" >"$GENERATED.tmp"
+  mv "$GENERATED.tmp" "$GENERATED"
+  echo "[crewdesk-web] generated ticket keys and secrets in $GENERATED"
+fi
+for name in REMOTE_TICKET_KEY_ID REMOTE_TICKET_PRIVATE_JWK REMOTE_TICKET_PUBLIC_JWKS SKILLS_ADMIN_TOKEN \
+  SITE_REPORT_HASH_SECRET COMPANY_SIGN_IN_SECRET SERVER_CLAIMS_ADMIN_TOKEN; do
+  eval "given=\${$name:-}"
+  if [ -z "$given" ]; then
+    value=$(sed -n "s/^$name='\(.*\)'\$/\1/p" "$GENERATED")
+    eval "$name=\$value"
+  fi
+done
+REMOTE_SIGNAL_URL=$SIGNAL_URL
+export REMOTE_TICKET_KEY_ID REMOTE_TICKET_PRIVATE_JWK REMOTE_TICKET_PUBLIC_JWKS SKILLS_ADMIN_TOKEN \
+  SITE_REPORT_HASH_SECRET COMPANY_SIGN_IN_SECRET SERVER_CLAIMS_ADMIN_TOKEN REMOTE_SIGNAL_URL
+
+# Runtime settings for the Worker. wrangler reads .dev.vars next to the Worker config.
+VARS="$APP_DIR/dist/server/.dev.vars"
+: >"$VARS"
+for name in PUBLIC_URL AUTH_EXPOSE_DEVELOPMENT_CODE EMAIL_SMTP_HOST EMAIL_SMTP_PORT EMAIL_SMTP_USERNAME \
+  EMAIL_SMTP_PASSWORD EMAIL_FROM EMAIL_REPLY_TO EMAIL_LICENSE_FROM EMAIL_LICENSE_REPLY_TO \
+  REMOTE_TICKET_KEY_ID REMOTE_TICKET_PRIVATE_JWK REMOTE_TICKET_PUBLIC_JWKS REMOTE_SIGNAL_URL \
+  REMOTE_AUTH_WEBHOOK_URL REMOTE_AUTH_WEBHOOK_SECRET SKILLS_ADMIN_TOKEN SITE_REPORT_HASH_SECRET \
+  COMPANY_SIGN_IN_SECRET SERVER_CLAIMS_ADMIN_TOKEN; do
+  eval "value=\${$name:-}"
+  [ -n "$value" ] || continue
+  case $value in *"'"*) echo "[crewdesk-web] $name must not contain a single quote" >&2; exit 1 ;; esac
+  printf "%s='%s'\n" "$name" "$value" >>"$VARS"
+done
+
+export WRANGLER_SEND_METRICS=false
+WRANGLER="$APP_DIR/node_modules/.bin/wrangler"
+CONFIG="$APP_DIR/dist/server/wrangler.json"
+
+"$WRANGLER" d1 migrations apply DB --local --persist-to "$DATA_DIR/state" -c "$CONFIG" >/dev/null
+echo "[crewdesk-web] database migrations applied"
+
+# workerd does not run cron triggers by itself: call them as Cloudflare would (see cron.mjs).
+node "$APP_DIR/cron.mjs" "$PORT" &
+
+echo "[crewdesk-web] listening on $PUBLIC_URL (port $PORT)"
+exec "$WRANGLER" dev -c "$CONFIG" --local --ip 0.0.0.0 --port "$PORT" --persist-to "$DATA_DIR/state" \
+  --test-scheduled --show-interactive-dev-session=false --log-level "${WRANGLER_LOG_LEVEL:-warn}"

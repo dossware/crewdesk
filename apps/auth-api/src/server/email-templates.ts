@@ -68,18 +68,44 @@ export type LicenseEmailInput =
   | ({ kind: "payment_failed" } & LicensePaymentFailedEmailInput)
   | ({ kind: "ended" } & LicenseEndedEmailInput);
 
-const SITE_URL = "https://openbot.run";
-const WEB_APP_URL = `${SITE_URL}/app`;
-const DOWNLOAD_URL = `${SITE_URL}${OPENBOT_DOWNLOAD_PAGE_LINKS.hub}`;
-const PRICING_URL = `${SITE_URL}/pricing`;
+const UPSTREAM_SITE_URL = "https://openbot.run";
 const PLAN_NAMES: Record<BillingPlanId, string> = { starter: "Starter", standard: "Standard", pro: "Pro" };
 const LICENSE_TIER_NAMES: Record<LicenseTier, string> = { starter: "Starter", team: "Team" };
-const LOGO_URL = `${SITE_URL}/icon-192x192.png`;
-const FOOTER_LINKS = [
-  { label: "openbot.run", href: SITE_URL },
-  { label: "X", href: OPENBOT_LINKS.x },
-  { label: "GitHub", href: OPENBOT_LINKS.repository },
-] as const;
+let siteUrl = UPSTREAM_SITE_URL;
+
+/**
+ * Sets the site that emails link to and load the logo from. A self-hosted account service passes
+ * its PUBLIC_URL, so its emails point to it instead of openbot.run. Empty keeps openbot.run.
+ */
+export function setEmailSiteUrl(url: string | undefined): void {
+  const trimmed = url?.trim().replace(/\/+$/u, "") ?? "";
+  siteUrl = /^https?:\/\/[^/]+$/u.test(trimmed) ? trimmed : UPSTREAM_SITE_URL;
+}
+
+function webAppUrl(): string {
+  return `${siteUrl}/app`;
+}
+
+function downloadUrl(): string {
+  return `${siteUrl}${OPENBOT_DOWNLOAD_PAGE_LINKS.hub}`;
+}
+
+function pricingUrl(): string {
+  return `${siteUrl}/pricing`;
+}
+
+function logoUrl(): string {
+  return `${siteUrl}/icon-192x192.png`;
+}
+
+function footerLinkList(): readonly { label: string; href: string }[] {
+  if (siteUrl !== UPSTREAM_SITE_URL) return [{ label: new URL(siteUrl).host, href: siteUrl }];
+  return [
+    { label: "openbot.run", href: siteUrl },
+    { label: "X", href: OPENBOT_LINKS.x },
+    { label: "GitHub", href: OPENBOT_LINKS.repository },
+  ];
+}
 const FONT_STACK = "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', Roboto, Helvetica, Arial, sans-serif";
 const MONO_STACK = "ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace";
 const PREHEADER_FILLER = "&#8199;&#65279;&#847; ".repeat(60);
@@ -260,7 +286,7 @@ export function renderWelcomeEmail(input: WelcomeEmailInput): RenderedEmail {
         "",
         `Plan: ${planName}`,
         `Server: ${serverName}`,
-        `Open your server: ${WEB_APP_URL}`,
+        `Open your server: ${webAppUrl()}`,
         "",
         reachOut,
         "",
@@ -282,7 +308,7 @@ export function renderWelcomeEmail(input: WelcomeEmailInput): RenderedEmail {
           ["Plan", planName],
           ["Server", serverName],
         ]),
-        button("Open your server", WEB_APP_URL),
+        button("Open your server", webAppUrl()),
         paragraph(reachOut, { gap: 16 }),
         paragraph(feedback, { gap: 24 }),
         paragraph("Best,<br>Kamil", { last: true }),
@@ -334,7 +360,7 @@ function renderLicenseWelcome(input: LicenseWelcomeEmailInput): RenderedEmail {
         "",
         team,
         devices,
-        `Download OpenBot: ${DOWNLOAD_URL}`,
+        `Download OpenBot: ${downloadUrl()}`,
         "",
         reply,
         ...SIGNATURE_TEXT,
@@ -350,7 +376,7 @@ function renderLicenseWelcome(input: LicenseWelcomeEmailInput): RenderedEmail {
         paragraph(active, { gap: 16 }),
         detailRows(rows),
         paragraph(`${escapeHtml(team)} ${devices}`, { gap: 16 }),
-        button("Download OpenBot", DOWNLOAD_URL),
+        button("Download OpenBot", downloadUrl()),
         paragraph(reply, { gap: 24 }),
         SIGNATURE_HTML,
       ].join(""),
@@ -372,7 +398,7 @@ function renderLicensePaymentFailed(input: LicensePaymentFailedEmailInput): Rend
     ? "Pay the invoice now. You can use a different card."
     : "Open Billing in the OpenBot settings to pay the invoice.";
   const buttonLabel = input.invoiceUrl ? "Pay the invoice" : "Open OpenBot";
-  const url = input.invoiceUrl ?? WEB_APP_URL;
+  const url = input.invoiceUrl ?? webAppUrl();
   const reply = "If you have a question, reply to this email.";
   const footer = "You receive this email because you have an OpenBot license.";
   const rows = licenseRows(input.plan, input.users);
@@ -442,7 +468,7 @@ function renderLicenseEnded(input: LicenseEndedEmailInput): RenderedEmail {
         "",
         data,
         again,
-        `See prices: ${PRICING_URL}`,
+        `See prices: ${pricingUrl()}`,
         "",
         reply,
         ...SIGNATURE_TEXT,
@@ -458,7 +484,7 @@ function renderLicenseEnded(input: LicenseEndedEmailInput): RenderedEmail {
         paragraph(escapeHtml(ended), { gap: 16 }),
         detailRows(rows),
         paragraph(`${escapeHtml(data)} ${escapeHtml(again)}`, { gap: 16 }),
-        button("See prices", PRICING_URL),
+        button("See prices", pricingUrl()),
         paragraph(reply, { gap: 24 }),
         SIGNATURE_HTML,
       ].join(""),
@@ -492,8 +518,9 @@ function textBody(lines: string[], footer: string): string {
     footer,
     "",
     "-- ",
-    `OpenBot · ${SITE_URL}`,
-    FOOTER_LINKS.slice(1)
+    `OpenBot · ${siteUrl}`,
+    footerLinkList()
+      .slice(1)
       .map((link) => `${link.label}: ${link.href}`)
       .join(" · "),
   ].join("\r\n");
@@ -557,8 +584,8 @@ function renderLayout(input: LayoutInput): string {
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;margin:0 auto;">
         <tr>
           <td style="padding:0 4px 20px;">
-            <a href="${SITE_URL}" style="text-decoration:none;">
-              <img src="${LOGO_URL}" width="32" height="32" alt="OpenBot" style="display:block;border:0;outline:none;border-radius:8px;font-family:${FONT_STACK};font-size:15px;font-weight:600;line-height:32px;color:${COLOR.text};">
+            <a href="${siteUrl}" style="text-decoration:none;">
+              <img src="${logoUrl()}" width="32" height="32" alt="OpenBot" style="display:block;border:0;outline:none;border-radius:8px;font-family:${FONT_STACK};font-size:15px;font-weight:600;line-height:32px;color:${COLOR.text};">
             </a>
           </td>
         </tr>
@@ -584,10 +611,12 @@ function renderLayout(input: LayoutInput): string {
 }
 
 function footerLinks(): string {
-  return FOOTER_LINKS.map(
-    (link) =>
-      `<a href="${link.href}" style="color:${COLOR.faint};text-decoration:underline;">${escapeHtml(link.label)}</a>`,
-  ).join(`<span aria-hidden="true">&nbsp;&nbsp;·&nbsp;&nbsp;</span>`);
+  return footerLinkList()
+    .map(
+      (link) =>
+        `<a href="${link.href}" style="color:${COLOR.faint};text-decoration:underline;">${escapeHtml(link.label)}</a>`,
+    )
+    .join(`<span aria-hidden="true">&nbsp;&nbsp;·&nbsp;&nbsp;</span>`);
 }
 
 function heading(html: string, options: { gap?: number } = {}): string {

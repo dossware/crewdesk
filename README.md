@@ -163,6 +163,68 @@ the OpenBot name, and its optional account, remote-access and hosted-server feat
 run by the OpenBot project. See the [desktop app reference](docs/desktop-app.md) for providers,
 commands, local data and network boundaries.
 
+## Self-hosted web client (Docker)
+
+Run your own sign-in service, browser client, Signal and OpenBot server, with no openbot.run
+account. The services are profiles in
+[`apps/crewdesk-api/docker-compose.yml`](apps/crewdesk-api/docker-compose.yml):
+
+| Service | Image | What it does |
+| --- | --- | --- |
+| `crewdesk-web` | `ghcr.io/dossware/crewdesk-web` | Email-code sign-in, accounts, server directory and the browser client at `/app` (OpenBot `apps/auth-api` on workerd, data in a volume). |
+| `crewdesk-signal` | `ghcr.io/dossware/crewdesk-signal` | Signal: relays WebRTC set-up between browsers and servers (`remote/api`). |
+| `crewdesk-host` | `ghcr.io/nightly-labs/openbot:0.81.2` | An OpenBot server signed in to `crewdesk-web` (profile `host`). |
+| `crewdesk-turn` | `ghcr.io/dossware/crewdesk-turn` | coturn, for WebRTC through NAT (profile `turn`). |
+
+```bash
+cat > apps/crewdesk-api/.env <<ENV
+REMOTE_AUTH_WEBHOOK_SECRET=$(openssl rand -hex 32)
+REMOTE_SESSION_SECRET=$(openssl rand -hex 32)
+TURN_SHARED_SECRET=$(openssl rand -hex 32)
+AUTH_EXPOSE_DEVELOPMENT_CODE=true
+ENV
+docker compose -f apps/crewdesk-api/docker-compose.yml --profile web --profile host up -d
+```
+
+Open `http://localhost:3100/app` and sign in. With `AUTH_EXPOSE_DEVELOPMENT_CODE=true` the code is
+shown on the page instead of sent by email; use it only for a local test. Then sign the server in
+to your account with a one-time claim:
+
+```bash
+docker compose -f apps/crewdesk-api/docker-compose.yml exec crewdesk-web \
+  sh -c "sed -n \"s/^SERVER_CLAIMS_ADMIN_TOKEN='\\(.*\\)'\$/Authorization: Bearer \\1/p\" /data/generated.env" > claims.header
+printf '{"email":"%s"}' you@example.com |
+  curl -fsS -X POST http://127.0.0.1:3100/v2/admin/server-claims -H @claims.header \
+    -H 'content-type: application/json' --data-binary @- |
+  sed -n 's/.*"claim":"\([A-Za-z0-9_-]*\)".*/\1/p' |
+  docker compose -f apps/crewdesk-api/docker-compose.yml exec -T crewdesk-host openbot login --claim --name my-server
+```
+
+| Variable | Needed | Meaning |
+| --- | --- | --- |
+| `REMOTE_AUTH_WEBHOOK_SECRET` | yes | Shared by `crewdesk-web` and `crewdesk-signal` (at least 32 bytes). |
+| `REMOTE_SESSION_SECRET`, `TURN_SHARED_SECRET` | yes | Signal secrets (at least 32 bytes). `TURN_SHARED_SECRET` is also coturn's. |
+| `CREWDESK_PUBLIC_URL` | no | Address people open. Default `http://localhost:3100`. |
+| `CREWDESK_SIGNAL_URL` | no | Signal address for browsers and servers. Default `ws://127.0.0.1:8081/v1/signal`. |
+| `EMAIL_SMTP_HOST`, `EMAIL_SMTP_PORT`, `EMAIL_SMTP_USERNAME`, `EMAIL_SMTP_PASSWORD`, `EMAIL_FROM` | for email | Your SMTP account. Only implicit TLS on port 465 works. |
+| `AUTH_EXPOSE_DEVELOPMENT_CODE` | no | `true` shows sign-in codes on the page instead of sending email. Never in production. |
+| `TURN_PUBLIC_IP`, `TURN_HOST`, `TURN_ALLOW_PRIVATE_PEERS` | for `turn` | The relay's public IP, the address Signal hands out, and LAN relaying. |
+| `CREWDESK_HOST_IMAGE`, `CREWDESK_HOST_AUTH_URL`, `CREWDESK_HOST_SIGNAL_URL` | no | Another OpenBot server image, or account and Signal addresses for a server elsewhere. |
+
+`crewdesk-web` makes the ticket keys and its admin tokens on the first start and keeps them in its
+volume (`/data/generated.env`). Limits:
+
+- The defaults are for one machine. For other computers and phones, put both services behind HTTPS
+  (for example `https://crewdesk.example.com` and `wss://crewdesk.example.com/v1/signal` through a
+  reverse proxy), set `CREWDESK_PUBLIC_URL` and `CREWDESK_SIGNAL_URL` to them, run `crewdesk-turn`
+  on a public IP, and start remote OpenBot servers with `OPENBOT_AUTH_API_URL` and
+  `OPENBOT_REMOTE_SIGNAL_URL` (see [docs/self-hosting.md](docs/self-hosting.md#4-start-the-app)).
+  The OpenBot app accepts only HTTPS, `wss:` or loopback addresses.
+- Billing, hosted servers, Slack, Discord, Telegram, GitHub and phone push
+  stay off: they need OpenBot's own accounts. The phone app's email sign-in always uses openbot.run.
+- `crewdesk-host` runs the upstream OpenBot release image. Building it needs an OpenBot AppImage
+  ([docker/Dockerfile](docker/Dockerfile)).
+
 ## Documentation
 
 | Document | What it covers |

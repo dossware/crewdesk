@@ -1,6 +1,13 @@
-# crewdesk API with PostgreSQL. From the repository root:
+# crewdesk with Docker. From the repository root:
 #   API_TOKEN=$(openssl rand -hex 24) docker compose -f apps/crewdesk-api/docker-compose.yml up --build
-# Then open http://127.0.0.1:8787/docs. Change POSTGRES_PASSWORD before you use it for real data.
+# starts the crewdesk API and PostgreSQL (http://127.0.0.1:8787/docs). Change POSTGRES_PASSWORD
+# before you use it for real data.
+#
+# The self-hosted OpenBot stack (your own sign-in, Signal and host, no openbot.run) is in profiles:
+#   --profile web    crewdesk-web (account service + browser client) and crewdesk-signal
+#   --profile host   crewdesk-host: an OpenBot server signed in to crewdesk-web
+#   --profile turn   crewdesk-turn: coturn, for WebRTC through NAT
+# Settings and secrets: see "Self-hosted web client" in the README.
 
 name: crewdesk
 
@@ -41,5 +48,90 @@ services:
       - "127.0.0.1:8787:8787"
     restart: unless-stopped
 
+  crewdesk-web:
+    profiles: ["web"]
+    image: ghcr.io/dossware/crewdesk-web:latest
+    build:
+      context: ../..
+      dockerfile: docker/crewdesk-web/Dockerfile
+    environment:
+      PUBLIC_URL: ${CREWDESK_PUBLIC_URL:-http://localhost:3100}
+      SIGNAL_URL: ${CREWDESK_SIGNAL_URL:-ws://127.0.0.1:8081/v1/signal}
+      REMOTE_AUTH_WEBHOOK_URL: http://crewdesk-signal:8081/internal/auth-events
+      REMOTE_AUTH_WEBHOOK_SECRET: ${REMOTE_AUTH_WEBHOOK_SECRET:?set REMOTE_AUTH_WEBHOOK_SECRET}
+      AUTH_EXPOSE_DEVELOPMENT_CODE: ${AUTH_EXPOSE_DEVELOPMENT_CODE:-false}
+      EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST:-}
+      EMAIL_SMTP_PORT: ${EMAIL_SMTP_PORT:-465}
+      EMAIL_SMTP_USERNAME: ${EMAIL_SMTP_USERNAME:-}
+      EMAIL_SMTP_PASSWORD: ${EMAIL_SMTP_PASSWORD:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+    volumes:
+      - crewdesk-web:/data
+    ports:
+      - "127.0.0.1:3100:3100"
+    restart: unless-stopped
+
+  crewdesk-signal:
+    profiles: ["web"]
+    image: ghcr.io/dossware/crewdesk-signal:latest
+    build:
+      context: ../..
+      dockerfile: remote/api/Dockerfile
+    depends_on:
+      crewdesk-web:
+        condition: service_healthy
+    environment:
+      REMOTE_TLS_DISABLED: "true"
+      REMOTE_SIGNAL_HOST: 0.0.0.0
+      REMOTE_SIGNAL_PORT: 8081
+      REMOTE_HEALTH_PORT: 8080
+      REMOTE_TICKET_JWKS_URL: http://crewdesk-web:3100/.well-known/jwks.json
+      REMOTE_CONTROL_PLANE_URL: http://crewdesk-web:3100
+      REMOTE_AUTH_WEBHOOK_SECRET: ${REMOTE_AUTH_WEBHOOK_SECRET:?set REMOTE_AUTH_WEBHOOK_SECRET}
+      REMOTE_SESSION_SECRET: ${REMOTE_SESSION_SECRET:?set REMOTE_SESSION_SECRET}
+      TURN_SHARED_SECRET: ${TURN_SHARED_SECRET:?set TURN_SHARED_SECRET}
+      TURN_HOST: ${TURN_HOST:-127.0.0.1}
+      REMOTE_TRUST_PROXY: ${REMOTE_TRUST_PROXY:-false}
+    ports:
+      - "127.0.0.1:8081:8081"
+    restart: unless-stopped
+
+  crewdesk-host:
+    profiles: ["host"]
+    # The OpenBot server image from the upstream releases; the same version as this repository.
+    image: ${CREWDESK_HOST_IMAGE:-ghcr.io/nightly-labs/openbot:0.81.2}
+    # The packaged app accepts only an HTTPS or a loopback HTTP account service, so on one machine
+    # it shares the host network and reaches crewdesk-web on 127.0.0.1.
+    network_mode: host
+    environment:
+      OPENBOT_AUTH_API_URL: ${CREWDESK_HOST_AUTH_URL:-http://127.0.0.1:3100}
+      OPENBOT_REMOTE_SIGNAL_URL: ${CREWDESK_HOST_SIGNAL_URL:-}
+    security_opt:
+      - seccomp=../../docker/seccomp.json
+      - no-new-privileges:true
+    shm_size: 1g
+    stop_grace_period: 60s
+    volumes:
+      - crewdesk-host:/data
+    restart: unless-stopped
+
+  crewdesk-turn:
+    profiles: ["turn"]
+    image: ghcr.io/dossware/crewdesk-turn:latest
+    build:
+      context: ../..
+      dockerfile: docker/crewdesk-turn/Dockerfile
+    network_mode: host
+    environment:
+      TURN_SHARED_SECRET: ${TURN_SHARED_SECRET:?set TURN_SHARED_SECRET}
+      TURN_PUBLIC_IP: ${TURN_PUBLIC_IP:?set TURN_PUBLIC_IP}
+      TURN_REALM: ${TURN_REALM:-crewdesk}
+      TURN_MIN_PORT: 49152
+      TURN_MAX_PORT: 49252
+      TURN_ALLOW_PRIVATE_PEERS: ${TURN_ALLOW_PRIVATE_PEERS:-false}
+    restart: unless-stopped
+
 volumes:
   crewdesk-db-19:
+  crewdesk-web:
+  crewdesk-host:

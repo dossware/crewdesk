@@ -1,5 +1,6 @@
 import { Cause, Effect, Exit, Option, Result, Schema } from "effect";
 import type { AccountAnalytics, EmailKind, EmailMailbox, EmailResult } from "./account-analytics";
+import { setEmailSiteUrl } from "./email-templates";
 import {
   AMBIGUOUS_DELIVERY_ERRORS,
   AUTOMATED_EMAIL_HEADERS,
@@ -50,6 +51,7 @@ export type EmailDeliveryBindings = Pick<
   | "EMAIL_FALLBACK"
   | "EMAIL_DELIVERY_WEBHOOK_URL"
   | "EMAIL_DELIVERY_WEBHOOK_SECRET"
+  | "PUBLIC_URL"
 >;
 
 interface OverflowMailbox {
@@ -345,6 +347,7 @@ function withInboxReply(senders: EmailSenders, message: PreparedEmailMessage): P
 }
 
 function readSmtpConfig(bindings: EmailDeliveryBindings): SmtpEmailConfig | null {
+  setEmailSiteUrl(bindings.PUBLIC_URL);
   const values = {
     host: bindings.EMAIL_SMTP_HOST?.trim(),
     port: bindings.EMAIL_SMTP_PORT?.trim(),
