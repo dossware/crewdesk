@@ -1,5 +1,10 @@
 # OpenBot Telegram bot
 
+> [!NOTE]
+> crewdesk inherits this package from the upstream [OpenBot](https://github.com/nightly-labs/openbot)
+> project. The domains, accounts and deployments below (`openbot.run` and others) are the OpenBot
+> project's production setup, not dossware's. See [docs/README.md](../../docs/README.md#naming).
+
 The one OpenBot Telegram bot, `@meetOpenBot` (bot ID `8630107594`). The OpenBot app links a chat
 with a one-use `t.me` link, and the chat is linked to the OpenBot server that made the link. People
 mention the bot in a group, reply to it, or send it a direct message, and the Telegram Orchestrator

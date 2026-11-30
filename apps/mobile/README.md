@@ -1,5 +1,10 @@
 # OpenBot Mobile
 
+> [!NOTE]
+> crewdesk inherits this package from the upstream [OpenBot](https://github.com/nightly-labs/openbot)
+> project. The domains, accounts and deployments below (`openbot.run` and others) are the OpenBot
+> project's production setup, not dossware's. See [docs/README.md](../../docs/README.md#naming).
+
 React Native app built with Expo SDK 58, Expo Router, TypeScript 7, Biome, and Bun. The app uses Expo Continuous Native Generation, so native `ios/` and `android/` directories are intentionally not committed.
 
 ## Requirements

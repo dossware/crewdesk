@@ -1,6 +1,6 @@
 ## Linked issue
 
-<!-- `Closes #123`. A new feature or a change to how OpenBot works needs an issue with the `approved` label first: see https://github.com/nightly-labs/openbot/blob/main/CONTRIBUTING.md#what-you-can-send -->
+<!-- `Closes #123`. See CONTRIBUTING.md for how to prepare a change to crewdesk. -->
 
 ## Type of change
 
@@ -8,7 +8,8 @@
 - [ ] Small improvement or alignment, with no change to how a feature works
 - [ ] New provider, MCP app, or connector
 - [ ] Translation or documentation
-- [ ] New feature or change to existing behavior (needs an approved issue)
+- [ ] New feature or change to existing behavior
+- [ ] crewdesk API (`apps/crewdesk-api`)
 
 ## What changed
 
@@ -18,7 +19,8 @@
 
 - [ ] Narrow checks for what changed: `biome check <paths>`, a targeted `tsc`, and the affected test files — CI owns the full suite
 - [ ] Surfaces touched are named under "What changed": renderer, mobile, `apps/auth-api`, the three `--openbot-*` palettes, IPC contracts and `mock-openbot.ts`, reverse states, migrations, documentation
-- [ ] A feature for agents, chats, channels, routines or server settings also works on a joined server (desktop, `openbot.run/app`, mobile when it fits a phone), or "What changed" says why it is local only
+- [ ] A feature for agents, chats, channels, routines or server settings also works on a joined server (desktop, the web client, mobile when it fits a phone), or "What changed" says why it is local only
+- [ ] crewdesk API changes: `openapi.yaml` updated, tests pass on SQLite and PostgreSQL, or not applicable
 - [ ] Relevant manual smoke test completed, or not applicable
 - [ ] No credentials, private data, generated output, or real user files are included
 

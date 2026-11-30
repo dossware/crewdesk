@@ -1,5 +1,10 @@
 # OpenBot Auth API
 
+> [!NOTE]
+> crewdesk inherits this package from the upstream [OpenBot](https://github.com/nightly-labs/openbot)
+> project. The domains, accounts and deployments below (`openbot.run` and others) are the OpenBot
+> project's production setup, not dossware's. See [docs/README.md](../../docs/README.md#naming).
+
 This TanStack Start and Solid 2 package is the central OpenBot account API. It
 runs on Cloudflare Workers, stores account and authentication records in D1,
 and stores account avatars in R2. Users sign in with an eight-character

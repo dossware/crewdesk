@@ -1,5 +1,10 @@
 # OpenBot site hosting deployment
 
+> [!NOTE]
+> crewdesk inherits this package from the upstream [OpenBot](https://github.com/nightly-labs/openbot)
+> project. The domains, accounts and deployments below (`openbot.run` and others) are the OpenBot
+> project's production setup, not dossware's. See [docs/README.md](../../docs/README.md#naming).
+
 This Worker is the public, read-only application path for `*.openbot.site`. The Auth API is the only application component that writes or deletes site objects. Do not enable an R2 public development URL or a custom R2 domain.
 
 ## One-time Cloudflare setup

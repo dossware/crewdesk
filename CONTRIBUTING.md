@@ -1,61 +1,39 @@
-# Contributing to OpenBot
+# Contributing to crewdesk
 
-Thanks for helping improve OpenBot. Pull requests with clear verification are the easiest to
-review.
-
-## What you can send
-
-These rules apply to people outside the `nightly-labs` organization. Organization members and
-users with write access to this repository skip them. So do their agents, which act as
-`openbotgit[bot]` through the OpenBot GitHub App.
-
-You can open a pull request without an issue for:
-
-- Bug fixes.
-- Small improvements, alignments, and clean-ups that do not change how a feature works.
-- Translations and documentation.
-- A new provider, MCP app, or connector. Follow
-  [Integrations](docs/architecture/integrations.md) ("Add a provider", "Add an application",
-  "Add a connector").
-
-These need an issue with the `approved` label before you write code:
-
-- New features.
-- Changes to how an existing feature works or looks.
-- Large refactors, new dependencies, and changes to migrations, IPC contracts, the Team API,
-  security boundaries, or CI.
-
-To propose one, open a [feature request](https://github.com/nightly-labs/openbot/issues/new?template=feature_request.yml)
-and wait. A maintainer adds `approved` when the change fits OpenBot. Then link the issue in your
-pull request with `Closes #<number>`.
-
-The `Contribution policy` workflow applies these labels:
-
-| Label | Meaning |
-| --- | --- |
-| `external` | The author is outside the organization. The workflow adds it. |
-| `needs-approved-issue` | A maintainer decided that the pull request needs an approved issue. The `Contribution policy` check fails until the pull request closes an issue with the `approved` label. If it does not do this in 7 days, the workflow closes the pull request. |
-| `approved` | A maintainer accepts the issue. Pull requests that close it pass the check. |
-| `policy-exempt` | A maintainer turned off the check for this pull request. |
-
-A maintainer who reopens a closed pull request starts a new 7-day period.
+Thanks for helping improve crewdesk. This repository holds the crewdesk desktop app (based on
+OpenBot) and the crewdesk API (`apps/crewdesk-api`). Pull requests with clear verification are the
+easiest to review.
 
 ## Before opening an issue
 
-- Use an issue form. The workflow closes an issue from outside the organization that does not
-  come from a form or that has an empty required answer.
-- Search existing issues first.
-- Use Discussions for questions and for ideas that are not yet a specific request.
-- Use the security process in `SECURITY.md` for vulnerabilities.
-- Remove credentials, private file paths, conversation contents, and personal data from diagnostics.
-- For a bug, give the platform, the OpenBot version, the operating system, the provider and its CLI
-  version, the exact steps, and the expected and actual results. The bug form asks for each one.
+- Use an issue form, and search existing issues first.
+- Use the private process in [SECURITY.md](SECURITY.md) for vulnerabilities.
+- Remove credentials, private file paths, conversation contents and personal data from diagnostics.
+- For a desktop bug, give the platform, the app version, the operating system, the provider and its
+  CLI version, the exact steps, and the expected and actual results.
+- For a crewdesk API bug, give the image tag or commit, the store (PostgreSQL version or SQLite), the
+  request, and the response with its `error.code`.
+
+## crewdesk API
+
+The API lives in `apps/crewdesk-api` and is documented in [docs/API.md](docs/API.md).
+
+```bash
+bun install --frozen-lockfile
+bun run --cwd apps/crewdesk-api typecheck
+bunx biome check apps/crewdesk-api
+TEST_DATABASE_URL=postgres://user:pass@127.0.0.1:5432/postgres bun run test:crewdesk
+```
+
+- Keep `apps/crewdesk-api/openapi.yaml` in step with the routes: a test fails when they differ.
+- Add schema changes as a new migration in `src/migrations.ts`. Never edit a migration that shipped.
+- Run the tests on PostgreSQL as well as SQLite before you send a change to the store.
 
 ## Development setup
 
 ```bash
-git clone https://github.com/nightly-labs/openbot.git
-cd openbot
+git clone https://github.com/dossware/crewdesk.git
+cd crewdesk
 bun install --frozen-lockfile
 bun run check
 bun run dev
@@ -79,73 +57,15 @@ Type-only imports (`import type`) are erased by the compiler and stay allowed in
 
 ## Pull requests
 
-1. Make sure that the change is one you can send: see [What you can send](#what-you-can-send).
-2. Create a branch from `main`.
-3. Test behavior changes and reproduced bugs as [AGENTS.md, Tests](AGENTS.md#tests) describes.
-4. Run `bun run check`. Coding agents do not: see [AGENTS.md, Checks](AGENTS.md#checks).
-5. Describe user-visible changes, risks, and manual verification in the pull request. Link the
-   issue that the pull request closes.
+1. Create a branch from `main`.
+2. Test behavior changes and reproduced bugs as [AGENTS.md, Tests](AGENTS.md#tests) describes.
+3. Run `bun run check` for desktop changes, and the crewdesk API checks above for API changes.
+4. Describe user-visible changes, risks and manual verification in the pull request. Link the issue
+   that the pull request closes.
+5. Add release notes in [`changelog.d/`](changelog.d/README.md) for a change that users can see.
 
 Do not commit generated `out`, `dist`, coverage, local browser profiles, Electron `userData`, CLI
-state, `.env` files, credentials, real conversations, or user attachments.
-
-## Writing guides
-
-Public guides live in `apps/auth-api/src/content/guides/`. To add one:
-
-1. Write the body as a TSX component in that directory, using the article slug for the file name.
-2. Add the article metadata to `apps/auth-api/src/lib/guides.ts` and the body to
-   `apps/auth-api/src/content/guides/index.ts`.
-3. Run `bun run api:images` and commit the generated files in `apps/auth-api/content-art`.
-4. Open the guide in a local preview and check the guide index, article page, feed and social card.
-
-Write for someone who has OpenBot open and is trying to complete a task. Use short paragraphs, plain English and the
-exact names of buttons, settings and files. Keep product claims tied to the current app. Use `ArticleImage` only
-when the picture adds information that the text does not.
-
-Use `OPENBOT_LINKS` for external links and include useful `alt` text for every image. Do not paste bare URLs into a
-guide.
-
-### Answering the NorbiAI review
-
-Every push to a branch in this repository runs the automated reviewer, and it blocks the merge on
-an unresolved P0 or P1 finding. A pull request from a fork is the exception: GitHub gives a fork's
-push run a read-only token, so it could not publish a review even if it produced one. Ask a
-maintainer to comment `/norbiai review`. The comment runs this repository's own copy of the
-workflow, where the token can publish, and it can be repeated after a push. A draft gets no review
-on push either; the same comment asks for one. Two ways past a finding:
-
-1. Fix it and push. The next review classifies the finding `[RESOLVED]`.
-2. Show it is wrong. Comment the concrete reason — the guard it misses, the line that already
-   handles it — and include `/norbiai review` anywhere in the same comment. The reviewer rechecks
-   that finding against your argument and marks it `[WITHDRAWN]`, which stops blocking and stays
-   recorded under `## Withdrawn Findings` so a later push does not raise it again.
-
-A rebuttal needs something checkable in it. "Intended", "out of scope", or a promise to fix it
-later leaves the finding `[REMAINS]`, and the reviewer says which part it could not verify. Only
-comments from someone who can merge the pull request are read — organization membership on its own
-is not enough, and on a fork that means the recheck has to be asked for by a maintainer rather than
-by you — and only those written after the review being answered, plus the comment that asked for
-the recheck whatever its timestamp says. That one is passed to the reviewer whole; the older
-responses share a size budget and are dropped from the oldest end.
-
-### The reviewer
-
-Every review runs on `claude-opus-5-5` at `high` reasoning effort, on Claude Code with the Claude
-login on the runner mac. This is set in
-[`.github/workflows/norbiai-review.yml`](.github/workflows/norbiai-review.yml). A pull request, a
-review request or the changed files cannot choose another model or effort. A slow review on a very
-large diff can reach the job's time limit: split the pull request.
-
-A review after a push reads only the commits since the last successful review, and rechecks the
-earlier findings against the full current code. A rebuttal on an unchanged commit reads no new code.
-The first review, a review after a rebase or a merge of the base branch, and a review asked for with
-a `/norbiai full review` comment read the whole pull request. Use that comment when a change since
-the last review needs the whole pull request read again.
-
-Claude Code can only read: it gets the Read, Grep and Glob tools and the `git diff`, `git show`,
-`git log` and `git ls-files` commands. It does not load the pull request's own settings, hooks,
-`CLAUDE.md` or MCP servers.
+state, `.env` files, credentials, real conversations or user attachments.
 
 ## Security-sensitive changes
 
@@ -174,27 +94,17 @@ Prefer the platform and existing dependencies. A new runtime dependency should r
 complexity than it adds, have a compatible open-source license, and be justified in the pull request.
 
 Bun does not resolve a version that is less than 3 days old (`minimumReleaseAge` in `bunfig.toml`),
-and Dependabot waits the same time. Only `@norbert_bodziony/bloub`, which the maintainer publishes,
-is excluded. Only the packages in `trustedDependencies` in `package.json` can
+and Dependabot waits the same time. Only the packages in `minimumReleaseAgeExcludes` are excluded. Only the packages in `trustedDependencies` in `package.json` can
 run install scripts. If a new dependency needs its install script, add it to that list and give the
 reason in the pull request. `bun pm untrusted` shows the blocked scripts.
 
 ## Licensing
 
-Each author of a pull request must sign the
-[OpenBot Contributor License Agreement](CLA.md). You keep the copyright in your contributions and
-give Synthetify Labs sp. z o.o. a copyright and patent license to use them. Organization members,
-users with write access to this repository and bots do not sign.
-
-To sign, download the agreement as a PDF from [openbot.run/cla](https://openbot.run/cla). Fill it
-in, sign it, and send it to licenses@openbot.run with your GitHub login and the link to your pull
-request. A coding agent never signs or sends the agreement for you. You sign one time. When you
-must sign, the `CLA` workflow adds a comment to your pull request and sets the `CLA` status to
-failed. A maintainer records your signature with `bun scripts/cla.ts record <login> <pull request>`,
-which adds it to the `cla-signatures` branch and sets the status again. If you signed the OpenBot
-Contributor Assignment Agreement 1.0, you do not sign again. The rules are in `scripts/cla.ts`. Each
-commit author email must be linked to a GitHub account, so that the workflow can find who must sign.
+crewdesk is based on OpenBot and is licensed under the
+[PolyForm Noncommercial License 1.0.0](LICENSE); see the [README](README.md#license-and-credits).
 
 A contribution must be your original work, or you must identify the source and the license of the
 material that you did not write. Do not submit copied UI assets, proprietary code, private plugin
 binaries, or material whose license is unclear.
+
+Community behavior is governed by the [Code of Conduct](CODE_OF_CONDUCT.md).

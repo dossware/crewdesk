@@ -1,5 +1,10 @@
 # Product analytics
 
+> [!NOTE]
+> This document comes from the upstream OpenBot project. It describes the product analytics of the
+> desktop app, which report to the OpenBot project's analytics service. The crewdesk API sends no
+> analytics.
+
 OpenBot uses a self-hosted OpenPanel project for production product analytics. This document is the
 contract for event meaning, attribution, privacy, and reporting. Changes to an event name, property,
 or success definition require an analytics schema version bump and corresponding test updates.

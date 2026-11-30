@@ -1,5 +1,10 @@
 # OpenBot Slack app
 
+> [!NOTE]
+> crewdesk inherits this package from the upstream [OpenBot](https://github.com/nightly-labs/openbot)
+> project. The domains, accounts and deployments below (`openbot.run` and others) are the OpenBot
+> project's production setup, not dossware's. See [docs/README.md](../../docs/README.md#naming).
+
 Slack CLI projects for the one OpenBot Slack app. A workspace installs it through
 `POST /v2/slack/authorize`, and the workspace is linked to the OpenBot server that connected it.
 People mention @OpenBot or send it a direct message, and the Slack Orchestrator agent on that server
