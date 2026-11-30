@@ -4,12 +4,17 @@
 # The Worker runs in workerd through `wrangler dev --local`; D1, R2 and Durable Objects are kept on
 # disk in /data. See docker/crewdesk-web/entrypoint.sh for the settings.
 
-FROM docker.io/oven/bun:1.4.4 AS build
+FROM docker.io/oven/bun:1.4.4 AS bun
+
+# Vite has to run on Node (it fails to load the config under Bun), so the build uses Node with Bun
+# copied in for the install.
+FROM docker.io/library/node:24-bookworm-slim AS build
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /src
 COPY . .
 RUN bun install --frozen-lockfile --ignore-scripts
 ENV NODE_OPTIONS=--max-old-space-size=6144 CREWDESK_SELF_HOSTED=true
-RUN cd apps/auth-api && bunx vite build
+RUN cd apps/auth-api && node ../../node_modules/vite/bin/vite.js build
 
 FROM docker.io/library/node:24-bookworm-slim
 WORKDIR /app
