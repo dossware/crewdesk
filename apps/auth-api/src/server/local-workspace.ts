@@ -83,11 +83,13 @@ import { json } from "./request-auth";
 import { requireWorkerBindings, type WorkerBindings } from "./types";
 
 const NAME_MAX = 80;
+const TITLE_MAX = 120;
 const INSTRUCTIONS_MAX = 4000;
+const MEMORY_MAX = 4000;
 const MESSAGE_MAX = 32_000;
 const KEY_MIN = 8;
 const KEY_MAX = 512;
-const AGENT_COLUMNS = "id, user_id, name, avatar, instructions, scope, created_at, updated_at";
+const AGENT_COLUMNS = "id, user_id, name, avatar, instructions, title, scope, created_at, updated_at";
 const CONVERSATION_COLUMNS = "id, agent_id, group_id, turn_agent_id, title, created_at, updated_at";
 const MESSAGE_COLUMNS = "id, role, content, agent_id, created_at";
 
@@ -117,6 +119,7 @@ interface AgentRow {
   name: string;
   avatar: string;
   instructions: string;
+  title: string;
   scope: AgentScope;
   created_at: number;
   updated_at: number;
@@ -211,6 +214,20 @@ function trimName(value: unknown): string | null {
   return name;
 }
 
+function trimTitle(value: unknown): string | null {
+  if (!isString(value)) return null;
+  const title = value.trim().replace(/\s+/gu, " ");
+  if (title.length > TITLE_MAX) return null;
+  return title;
+}
+
+function trimMemory(value: unknown): string | null {
+  if (!isString(value)) return null;
+  const content = value.trim();
+  if (!content || content.length > MEMORY_MAX) return null;
+  return content;
+}
+
 function trimInstructions(value: unknown): string | null {
   if (value === undefined || value === null) return "";
   if (!isString(value) || value.length > INSTRUCTIONS_MAX) return null;
@@ -282,6 +299,7 @@ function publicAgent(row: AgentRow): PublicAgent {
     name: row.name,
     avatar: row.avatar,
     instructions: row.instructions,
+    title: row.title ?? "",
     scope: isAgentScope(row.scope) ? row.scope : "personal",
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -514,7 +532,7 @@ async function loadGroupMembers(database: D1Database, userId: string, groupId: s
 async function insertAgent(
   database: D1Database,
   userId: string,
-  input: { name: string; avatar: string; instructions: string; scope: AgentScope },
+  input: { name: string; avatar: string; instructions: string; title?: string; scope: AgentScope },
 ): Promise<AgentRow> {
   const now = Date.now();
   const row: AgentRow = {
@@ -523,18 +541,20 @@ async function insertAgent(
     name: input.name,
     avatar: input.avatar,
     instructions: input.instructions,
+    title: input.title ?? "",
     scope: input.scope,
     created_at: now,
     updated_at: now,
   };
   await queryRun(
     database,
-    "INSERT INTO local_workspace_agents (id, user_id, name, avatar, instructions, scope, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO local_workspace_agents (id, user_id, name, avatar, instructions, title, scope, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     row.id,
     row.user_id,
     row.name,
     row.avatar,
     row.instructions,
+    row.title,
     row.scope,
     row.created_at,
     row.updated_at,
@@ -547,10 +567,16 @@ async function insertGroup(
   userId: string,
   name: string,
   agentIds: string[],
+  id?: string,
 ): Promise<{ row: GroupRow; agentIds: string[] }> {
   const unique = [...new Set(agentIds)];
   const now = Date.now();
-  const row: GroupRow = { id: crypto.randomUUID(), name, created_at: now, updated_at: now };
+  const row: GroupRow = {
+    id: id?.trim() ? id.trim() : crypto.randomUUID(),
+    name,
+    created_at: now,
+    updated_at: now,
+  };
   await queryRun(
     database,
     "INSERT INTO local_workspace_groups (id, user_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
@@ -1338,12 +1364,16 @@ export const handleLocalWorkspace: (
     const name = trimName(body.name);
     const avatar = isAvatarLook(body.avatar) ? body.avatar : DEFAULT_AVATAR;
     const instructions = trimInstructions(body.instructions);
+    const title = body.title === undefined ? "" : trimTitle(body.title);
     if (!name) return failure(400, "invalid_name", "Enter a name for the agent.");
     if (instructions === null) return failure(400, "invalid_instructions", "The instructions are too long.");
+    if (title === null) return failure(400, "invalid_title", "The role is too long.");
     const scope = requestedScope(body.scope, isAdmin);
     if (body.scope === "shared" && !isAdmin)
       return failure(403, "forbidden", "Only an admin can create a shared agent.");
-    const row = yield* Effect.tryPromise(() => insertAgent(database, userId, { name, avatar, instructions, scope }));
+    const row = yield* Effect.tryPromise(() =>
+      insertAgent(database, userId, { name, avatar, instructions, title, scope }),
+    );
     return json({ agent: publicAgent(row) }, 201);
   }
 
@@ -1361,9 +1391,11 @@ export const handleLocalWorkspace: (
       const name = body.name === undefined ? agent.name : trimName(body.name);
       const avatar = body.avatar === undefined ? agent.avatar : body.avatar;
       const instructions = body.instructions === undefined ? agent.instructions : trimInstructions(body.instructions);
+      const title = body.title === undefined ? (agent.title ?? "") : trimTitle(body.title);
       if (!name) return failure(400, "invalid_name", "Enter a name for the agent.");
       if (!isAvatarLook(avatar)) return failure(400, "invalid_avatar", "Choose a valid avatar.");
       if (instructions === null) return failure(400, "invalid_instructions", "The instructions are too long.");
+      if (title === null) return failure(400, "invalid_title", "The role is too long.");
       let scope = agent.scope;
       if (body.scope !== undefined) {
         if (body.scope === "shared" && !isAdmin)
@@ -1374,16 +1406,17 @@ export const handleLocalWorkspace: (
       yield* Effect.tryPromise(() =>
         queryRun(
           database,
-          "UPDATE local_workspace_agents SET name = ?, avatar = ?, instructions = ?, scope = ?, updated_at = ? WHERE id = ?",
+          "UPDATE local_workspace_agents SET name = ?, avatar = ?, instructions = ?, title = ?, scope = ?, updated_at = ? WHERE id = ?",
           name,
           avatar,
           instructions,
+          title,
           scope,
           now,
           agent.id,
         ),
       );
-      return json({ agent: publicAgent({ ...agent, name, avatar, instructions, scope, updated_at: now }) });
+      return json({ agent: publicAgent({ ...agent, name, avatar, instructions, title, scope, updated_at: now }) });
     }
     if (request.method === "DELETE") {
       if (!canEditAgent(isAdmin, userId, { userId: agent.user_id, scope: agent.scope })) {
@@ -1433,7 +1466,8 @@ export const handleLocalWorkspace: (
       const agent = yield* Effect.tryPromise(() => requireVisibleAgent(database, userId, agentId));
       if (!agent) return failure(404, "not_found", "One of the agents was not found.");
     }
-    const created = yield* Effect.tryPromise(() => insertGroup(database, userId, name, agentIds));
+    const requestedId = isString(body.id) && body.id.trim() ? body.id.trim() : undefined;
+    const created = yield* Effect.tryPromise(() => insertGroup(database, userId, name, agentIds, requestedId));
     return json({ group: publicGroup(created.row, created.agentIds) }, 201);
   }
 
@@ -1446,6 +1480,44 @@ export const handleLocalWorkspace: (
     if (request.method === "GET") {
       const agentIds = yield* Effect.tryPromise(() => groupMemberIds(database, group.id));
       return json({ group: publicGroup(group, agentIds) });
+    }
+    if (request.method === "PATCH") {
+      const body = yield* readJsonObject(request);
+      const name = body.name === undefined ? group.name : trimName(body.name);
+      if (!name) return failure(400, "invalid_name", "Enter a name for the group.");
+      let agentIds = yield* Effect.tryPromise(() => groupMemberIds(database, group.id));
+      if (body.agentIds !== undefined || body.agent_ids !== undefined) {
+        agentIds = stringIdList(body.agentIds ?? body.agent_ids);
+        if (agentIds.length < 2) return failure(400, "invalid_members", "A group needs at least two agents.");
+        for (const agentId of agentIds) {
+          const member = yield* Effect.tryPromise(() => requireVisibleAgent(database, userId, agentId));
+          if (!member) return failure(404, "not_found", "One of the agents was not found.");
+        }
+      }
+      const now = Date.now();
+      yield* Effect.tryPromise(async () => {
+        await queryRun(
+          database,
+          "UPDATE local_workspace_groups SET name = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+          name,
+          now,
+          group.id,
+          userId,
+        );
+        if (body.agentIds !== undefined || body.agent_ids !== undefined) {
+          await queryRun(database, "DELETE FROM local_workspace_group_members WHERE group_id = ?", group.id);
+          for (const agentId of agentIds) {
+            await queryRun(
+              database,
+              "INSERT OR IGNORE INTO local_workspace_group_members (group_id, agent_id, added_at) VALUES (?, ?, ?)",
+              group.id,
+              agentId,
+              now,
+            );
+          }
+        }
+      });
+      return json({ group: publicGroup({ ...group, name, updated_at: now }, agentIds) });
     }
     if (request.method === "DELETE") {
       yield* Effect.tryPromise(async () => {
@@ -1907,6 +1979,93 @@ export const handleLocalWorkspace: (
   }
 
   const mcpMatch = /^v1\/local\/mcp\/([^/]+)$/u.exec(path);
+  if (mcpMatch && (request.method === "PUT" || request.method === "PATCH")) {
+    const serverId = mcpMatch[1];
+    if (!serverId) return failure(404, "not_found", "The connector was not found.");
+    const row = yield* Effect.tryPromise(() =>
+      queryFirst<McpRow>(
+        database,
+        "SELECT id, name, url, transport, auth_header, auth_ciphertext, auth_iv, auth_present, tools_json, created_at, updated_at FROM local_workspace_mcp_servers WHERE id = ? AND user_id = ?",
+        decodeURIComponent(serverId),
+        userId,
+      ),
+    );
+    if (!row) return failure(404, "not_found", "The connector was not found.");
+    const body = yield* readJsonObject(request);
+    const name = body.name === undefined ? row.name : trimName(body.name);
+    if (!name) return failure(400, "invalid_name", "Enter a name for the connector.");
+    const transport = body.transport === undefined ? row.transport : body.transport;
+    if (!isMcpTransport(transport)) return failure(400, "invalid_transport", "Choose Streamable HTTP or SSE.");
+    let url = row.url;
+    if (body.url !== undefined) {
+      try {
+        url = assertRemoteHttpUrl(body.url);
+      } catch (error) {
+        return failure(400, "invalid_url", error instanceof Error ? error.message : "Enter a valid HTTP URL.");
+      }
+    }
+    const authHeader =
+      isString(body.authHeader) && body.authHeader.trim()
+        ? body.authHeader.trim()
+        : (row.auth_header ?? "Authorization");
+    const authToken =
+      isString(body.authToken) && body.authToken.trim() ? normalizeAuthValue(body.authToken.trim()) : undefined;
+    const cipher = row.auth_ciphertext;
+    const iv = row.auth_iv;
+    const secretValue =
+      authToken ?? (cipher && iv ? yield* Effect.tryPromise(() => decryptMcpAuth(secret, cipher, iv)) : undefined);
+    const listed = yield* Effect.result(
+      Effect.tryPromise(() => listMcpTools({ url, transport, headerName: authHeader, authValue: secretValue })),
+    );
+    if (Result.isFailure(listed)) {
+      const message = listed.failure instanceof Error ? listed.failure.message : "The MCP server could not be reached.";
+      return failure(502, "mcp_error", message);
+    }
+    const now = Date.now();
+    const sealed = authToken ? yield* Effect.tryPromise(() => encryptMcpAuth(secret, authToken)) : null;
+    const next: McpRow = {
+      ...row,
+      name,
+      url,
+      transport,
+      auth_header: sealed ? authHeader : row.auth_header,
+      auth_ciphertext: sealed?.ciphertext ?? row.auth_ciphertext,
+      auth_iv: sealed?.iv ?? row.auth_iv,
+      auth_present: sealed ? 1 : row.auth_present,
+      tools_json: JSON.stringify(listed.success),
+      updated_at: now,
+    };
+    yield* Effect.tryPromise(() =>
+      queryRun(
+        database,
+        "UPDATE local_workspace_mcp_servers SET name = ?, url = ?, transport = ?, auth_header = ?, auth_ciphertext = ?, auth_iv = ?, auth_present = ?, tools_json = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+        next.name,
+        next.url,
+        next.transport,
+        next.auth_header,
+        next.auth_ciphertext,
+        next.auth_iv,
+        next.auth_present,
+        next.tools_json,
+        next.updated_at,
+        next.id,
+        userId,
+      ),
+    );
+    const access = yield* Effect.tryPromise(() =>
+      queryAll<{ agent_id: string }>(
+        database,
+        "SELECT agent_id FROM local_workspace_mcp_agent_access WHERE server_id = ?",
+        next.id,
+      ),
+    );
+    return json({
+      server: publicMcp(
+        next,
+        access.map((item) => item.agent_id),
+      ),
+    });
+  }
   if (mcpMatch && request.method === "DELETE") {
     const serverId = mcpMatch[1];
     if (!serverId) return failure(404, "not_found", "The connector was not found.");
@@ -2211,6 +2370,54 @@ export const handleLocalWorkspace: (
     );
   }
 
+  if (path === "v1/local/memories" && request.method === "POST") {
+    const body = yield* readJsonObject(request);
+    const requestedAgentId = isString(body.agentId) ? body.agentId.trim() : "";
+    if (!requestedAgentId) return failure(400, "invalid_agent", "Choose an agent.");
+    const agent = yield* Effect.tryPromise(() => requireVisibleAgent(database, userId, requestedAgentId));
+    if (!agent) return failure(404, "not_found", "The agent was not found.");
+    if (!canEditAgent(isAdmin, userId, { userId: agent.user_id, scope: agent.scope })) {
+      return failure(403, "forbidden", "You cannot add a memory to this agent.");
+    }
+    const content = trimMemory(body.content ?? body.text);
+    if (!content) return failure(400, "invalid_memory", "Enter a memory.");
+    const now = Date.now();
+    const row: MemoryRow = {
+      id: crypto.randomUUID(),
+      user_id: userId,
+      agent_id: agent.id,
+      content,
+      created_at: now,
+    };
+    yield* Effect.tryPromise(() =>
+      queryRun(
+        database,
+        "INSERT INTO local_workspace_memories (id, user_id, agent_id, content, created_at) VALUES (?, ?, ?, ?, ?)",
+        row.id,
+        row.user_id,
+        row.agent_id,
+        row.content,
+        row.created_at,
+      ),
+    );
+    return json({ memory: publicMemory(row, agent.name) }, 201);
+  }
+
+  if (path === "v1/local/memories" && request.method === "DELETE") {
+    const url = new URL(request.url);
+    const agentFilter = url.searchParams.get("agentId");
+    if (!agentFilter) return failure(400, "invalid_agent", "Choose an agent.");
+    const agent = yield* Effect.tryPromise(() => requireVisibleAgent(database, userId, agentFilter));
+    if (!agent) return failure(404, "not_found", "The agent was not found.");
+    if (!canEditAgent(isAdmin, userId, { userId: agent.user_id, scope: agent.scope })) {
+      return failure(403, "forbidden", "You cannot clear this agent's memories.");
+    }
+    yield* Effect.tryPromise(() =>
+      queryRun(database, "DELETE FROM local_workspace_memories WHERE agent_id = ?", agent.id),
+    );
+    return json({ deleted: true });
+  }
+
   if (path === "v1/local/memories" && request.method === "GET") {
     const url = new URL(request.url);
     const agentFilter = url.searchParams.get("agentId");
@@ -2229,7 +2436,30 @@ export const handleLocalWorkspace: (
   }
 
   const memoryMatch = /^v1\/local\/memories\/([^/]+)$/u.exec(path);
-  if (memoryMatch && request.method === "DELETE") {
+  if (memoryMatch && (request.method === "PATCH" || request.method === "DELETE")) {
+    if (request.method === "PATCH") {
+      const memoryId = memoryMatch[1];
+      if (!memoryId) return failure(404, "not_found", "The memory was not found.");
+      const row = yield* Effect.tryPromise(() =>
+        queryFirst<MemoryRow>(
+          database,
+          "SELECT id, user_id, agent_id, content, created_at FROM local_workspace_memories WHERE id = ?",
+          decodeURIComponent(memoryId),
+        ),
+      );
+      if (!row) return failure(404, "not_found", "The memory was not found.");
+      const agent = yield* Effect.tryPromise(() => requireVisibleAgent(database, userId, row.agent_id));
+      if (!agent || !canEditAgent(isAdmin, userId, { userId: agent.user_id, scope: agent.scope })) {
+        return failure(403, "forbidden", "You cannot edit this memory.");
+      }
+      const body = yield* readJsonObject(request);
+      const content = trimMemory(body.content ?? body.text);
+      if (!content) return failure(400, "invalid_memory", "Enter a memory.");
+      yield* Effect.tryPromise(() =>
+        queryRun(database, "UPDATE local_workspace_memories SET content = ? WHERE id = ?", content, row.id),
+      );
+      return json({ memory: publicMemory({ ...row, content }, agent.name) });
+    }
     const memoryId = memoryMatch[1];
     if (!memoryId) return failure(404, "not_found", "The memory was not found.");
     const row = yield* Effect.tryPromise(() =>

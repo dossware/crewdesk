@@ -11,7 +11,11 @@ export function WebLanguageStep(props: {
   onChangeLanguage: (language: AppLanguage) => void;
   onDone: () => void;
 }) {
-  const saved = () => resolveLocale(props.language, navigator.language);
+  const allowed: readonly TranslatedLocale[] = ["en", "th"];
+  const saved = () => {
+    const resolved = resolveLocale(props.language, navigator.language);
+    return allowed.some((locale) => locale === resolved) ? resolved : "en";
+  };
   const [chosen, setChosen] = createSignal<TranslatedLocale | null>(null);
   const shown = () => chosen() ?? saved();
   function finish(): void {
@@ -29,6 +33,7 @@ export function WebLanguageStep(props: {
         language={shown()}
         onChange={setChosen}
         onContinue={finish}
+        languages={["en", "th"]}
       />
     </StaticI18nProvider>
   );

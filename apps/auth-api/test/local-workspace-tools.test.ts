@@ -18,7 +18,7 @@ import {
 } from "../src/server/local-workspace-tools";
 
 function agent(id: string, name: string, scope: AgentScope = "personal"): PublicAgent {
-  return { id, name, avatar: "aura.blue.knight", instructions: "", scope, createdAt: 1, updatedAt: 1 };
+  return { id, name, avatar: "aura.blue.knight", instructions: "", title: "", scope, createdAt: 1, updatedAt: 1 };
 }
 
 function memoryContext(options?: { isAdmin?: boolean; askDepth?: number }): WorkspaceToolContext & {

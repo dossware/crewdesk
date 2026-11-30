@@ -306,6 +306,7 @@ import { trackUsageLimitShown, usageLimitAskFrom } from "../conversation/usage-l
 import { CreditModelsProvider, createCreditModels, useCreditModels } from "../credits/credits-context";
 import { createCrmEnabled } from "../crm/crm-enabled";
 import type { FilesPort } from "../files/files-port";
+import { createLocalWorkspaceApi } from "../local-workspace/local-workspace-api";
 import { hostSetupProviderProps } from "../onboarding/host-setup-provider-props";
 import { createRoutineTimezonePrompt } from "../schedule/routine-timezone-prompt";
 import type { ScheduleRoutine } from "../schedule/SchedulePanel";
@@ -1374,6 +1375,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     : webScheduleSource(workspace, hostRequest);
   const tasksSource = selfHosted ? createLocalTasksSource(props.accountFetch) : webTasksSource(workspace, hostRequest);
   const localStorage = selfHosted ? createLocalStorageUsage(props.accountFetch) : null;
+  const localWorkspaceApi = selfHosted ? createLocalWorkspaceApi(props.accountFetch) : null;
   const tasksSupported = () => workspace.state.capabilities.includes(AGENT_TASKS_CAPABILITY);
   createEffect(
     () => tasksOpen() && workspace.state.status === "online" && !tasksSupported(),
@@ -3764,6 +3766,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         onOpenBilling={selfHosted ? undefined : () => setBillingOpen(true)}
                         languages={selfHosted ? ["system", "en", "th"] : undefined}
                         hideReferral={selfHosted}
+                        search={
+                          localWorkspaceApi
+                            ? {
+                                load: () => localWorkspaceApi.getSettings(),
+                                save: (input) => localWorkspaceApi.saveSearchSettings(input),
+                              }
+                            : undefined
+                        }
                         referral={referralCalls}
                         onSignOut={signOut}
                         notifications={notificationSettings}

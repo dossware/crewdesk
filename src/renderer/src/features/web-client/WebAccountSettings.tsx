@@ -6,6 +6,7 @@ import {
   Button,
   CreditCard,
   Gift,
+  Input,
   Item,
   ItemActions,
   ItemContent,
@@ -13,6 +14,11 @@ import {
   ItemGroup,
   ItemTitle,
   Keyboard,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   SettingsSection,
   SlidersHorizontal,
   SwitchField,
@@ -48,6 +54,7 @@ import { webReportsEnabled } from "../../error-reports";
 import { useLayout } from "../../layout";
 import { currentDevicePlatform, setSendShortcutMode, useSendShortcutMode } from "../../send-shortcut-preference";
 import { setVoiceTalkKey, useVoiceTalkKey } from "../conversation/voice-talk-key";
+import { SEARCH_PROVIDERS, type SearchProvider } from "../local-workspace/local-workspace-api";
 import { ChatBackdropSetting } from "../settings/ChatBackdropSetting";
 import { type LiveVoiceAccountChoice, LiveVoiceAccountRow } from "../settings/LiveVoiceAccountRow";
 import { MotionSwitches } from "../settings/MotionSwitches";
@@ -87,6 +94,64 @@ const TAB_ITEMS = {
   { titleKey: AppTextKey; descriptionKey: AppTextKey; icon: typeof UserRound }
 >;
 
+const SEARCH_PROVIDER_LABELS = { brave: "Brave", tavily: "Tavily", searxng: "SearXNG" } as const;
+const SEARCH_ENDPOINT_PLACEHOLDER = "https://searx.example";
+
+function searchSettingsCopy(language: AppLanguage): {
+  title: string;
+  provider: string;
+  providerBody: string;
+  key: string;
+  saved: (last4: string) => string;
+  keyOptional: string;
+  endpoint: string;
+  endpointBody: string;
+  save: string;
+  savedToast: string;
+} {
+  if (language === "th") {
+    return {
+      title: "ค้นหาเว็บ",
+      provider: "ผู้ให้บริการค้นหา",
+      providerBody: "คีย์ถูกเข้ารหัสและจะไม่แสดงอีก ใช้สำหรับเครื่องมือค้นหาของเอเจนต์",
+      key: "คีย์ API สำหรับค้นหา",
+      saved: (last4) => `บันทึกแล้ว ลงท้ายด้วย ${last4}`,
+      keyOptional: "ไม่จำเป็นสำหรับ SearXNG สาธารณะ",
+      endpoint: "ที่อยู่ SearXNG",
+      endpointBody: "ที่อยู่สาธารณะของอินสแตนซ์ SearXNG",
+      save: "บันทึกการค้นหา",
+      savedToast: "บันทึกการค้นหาแล้ว",
+    };
+  }
+  return {
+    title: "Web search",
+    provider: "Search provider",
+    providerBody: "The key is encrypted and never shown again. Agents use it for web_search.",
+    key: "Search API key",
+    saved: (last4) => `Saved, ending in ${last4}`,
+    keyOptional: "Optional for a public SearXNG instance.",
+    endpoint: "SearXNG URL",
+    endpointBody: "Public URL of the SearXNG instance.",
+    save: "Save search",
+    savedToast: "Search settings saved",
+  };
+}
+
+export interface WebSearchSettingsCalls {
+  load: () => Promise<{
+    searchProvider: SearchProvider | null;
+    searchKeyPresent: boolean;
+    searchKeyLast4: string | null;
+    searchEndpoint: string | null;
+  }>;
+  save: (input: { provider: SearchProvider; apiKey?: string; endpoint?: string }) => Promise<{
+    searchProvider: SearchProvider | null;
+    searchKeyPresent: boolean;
+    searchKeyLast4: string | null;
+    searchEndpoint: string | null;
+  }>;
+}
+
 export interface WebAccountSettingsProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -102,6 +167,7 @@ export interface WebAccountSettingsProps {
   onOpenBilling?: () => void;
   referral: ReferralCalls;
   hideReferral?: boolean | undefined;
+  search?: WebSearchSettingsCalls | undefined;
   onSignOut: () => Promise<void>;
   notifications: WebNotificationSettings;
   notificationFocusRequest?: { serverId: string; nonce: number } | null | undefined;
@@ -126,12 +192,31 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
   const webLiveVoice = useWebLiveVoice();
   const talkKey = useVoiceTalkKey();
   const [soundChoice, setSoundChoice] = createSignal(readActionSoundChoice());
+  const [searchProvider, setSearchProvider] = createSignal<SearchProvider>("brave");
+  const [searchKey, setSearchKey] = createSignal("");
+  const [searchEndpoint, setSearchEndpoint] = createSignal("");
+  const [searchKeyLast4, setSearchKeyLast4] = createSignal<string | null>(null);
+  const [searchSaving, setSearchSaving] = createSignal(false);
   const readSoundSettings = () => {
     setTaskSoundChoice(readTaskSound());
     setSoundChoice(readActionSoundChoice());
   };
   window.addEventListener("storage", readSoundSettings);
   onCleanup(() => window.removeEventListener("storage", readSoundSettings));
+  createEffect(
+    () => (props.open && props.search ? props.search : null),
+    (search) => {
+      if (!search) return;
+      void search
+        .load()
+        .then((settings) => {
+          if (settings.searchProvider) setSearchProvider(settings.searchProvider);
+          if (settings.searchEndpoint) setSearchEndpoint(settings.searchEndpoint);
+          setSearchKeyLast4(settings.searchKeyLast4);
+        })
+        .catch(() => undefined);
+    },
+  );
   let modalElement: HTMLElement | undefined;
 
   const profile = createSettingsProfileStore(
@@ -470,6 +555,113 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
               </Item>
             </ItemGroup>
           </SettingsSection>
+
+          <Show when={props.search}>
+            {(search) => {
+              const copy = () => searchSettingsCopy(props.language);
+              return (
+                <SettingsSection title={copy().title}>
+                  <ItemGroup class="settings-modal-card">
+                    <Item class="settings-modal-row">
+                      <ItemContent>
+                        <ItemTitle>{copy().provider}</ItemTitle>
+                        <ItemDescription>{copy().providerBody}</ItemDescription>
+                      </ItemContent>
+                      <ItemActions>
+                        <Select<{ id: SearchProvider; label: string }>
+                          class="settings-modal-select"
+                          options={SEARCH_PROVIDERS.map((id) => ({
+                            id,
+                            label: SEARCH_PROVIDER_LABELS[id],
+                          }))}
+                          optionValue="id"
+                          optionTextValue={(option) => option.label}
+                          value={{ id: searchProvider(), label: SEARCH_PROVIDER_LABELS[searchProvider()] }}
+                          onChange={(option) => option && setSearchProvider(option.id)}
+                          placement="bottom-end"
+                          itemComponent={(itemProps) => (
+                            <SelectItem item={itemProps.item}>{itemProps.item.rawValue.label}</SelectItem>
+                          )}
+                        >
+                          <SelectTrigger size="sm" aria-label={copy().provider}>
+                            <SelectValue<{ id: SearchProvider; label: string }>>
+                              {(state) => state.selectedOption().label}
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent mount={modalElement} />
+                        </Select>
+                      </ItemActions>
+                    </Item>
+                    <Item class="settings-modal-row">
+                      <ItemContent>
+                        <ItemTitle>{copy().key}</ItemTitle>
+                        <ItemDescription>
+                          {searchKeyLast4() ? copy().saved(searchKeyLast4() ?? "") : copy().keyOptional}
+                        </ItemDescription>
+                      </ItemContent>
+                      <ItemActions>
+                        <Input
+                          type="password"
+                          autocomplete="off"
+                          value={searchKey()}
+                          onInput={(event) => setSearchKey(event.currentTarget.value)}
+                        />
+                      </ItemActions>
+                    </Item>
+                    <Show when={searchProvider() === "searxng"}>
+                      <Item class="settings-modal-row">
+                        <ItemContent>
+                          <ItemTitle>{copy().endpoint}</ItemTitle>
+                          <ItemDescription>{copy().endpointBody}</ItemDescription>
+                        </ItemContent>
+                        <ItemActions>
+                          <Input
+                            type="url"
+                            value={searchEndpoint()}
+                            placeholder={SEARCH_ENDPOINT_PLACEHOLDER}
+                            onInput={(event) => setSearchEndpoint(event.currentTarget.value)}
+                          />
+                        </ItemActions>
+                      </Item>
+                    </Show>
+                    <Item class="settings-modal-row">
+                      <ItemActions>
+                        <Button
+                          type="button"
+                          disabled={searchSaving()}
+                          onClick={() => {
+                            setSearchSaving(true);
+                            void search()
+                              .save({
+                                provider: searchProvider(),
+                                ...(searchKey().trim() ? { apiKey: searchKey().trim() } : {}),
+                                ...(searchProvider() === "searxng" ? { endpoint: searchEndpoint().trim() } : {}),
+                              })
+                              .then((settings) => {
+                                setSearchKey("");
+                                setSearchKeyLast4(settings.searchKeyLast4);
+                                toast.success(copy().savedToast);
+                              })
+                              .catch((error: unknown) => {
+                                toast.error(
+                                  error instanceof Error ? error.message : "Could not save search settings.",
+                                  {
+                                    error,
+                                  },
+                                );
+                              })
+                              .finally(() => setSearchSaving(false));
+                          }}
+                        >
+                          {copy().save}
+                        </Button>
+                      </ItemActions>
+                    </Item>
+                  </ItemGroup>
+                </SettingsSection>
+              );
+            }}
+          </Show>
         </Tabs.Content>
       </SettingsDialogShell>
     </Tabs.Root>

@@ -18,6 +18,7 @@ export interface PublicAgent {
   name: string;
   avatar: string;
   instructions: string;
+  title: string;
   scope: AgentScope;
   createdAt: number;
   updatedAt: number;

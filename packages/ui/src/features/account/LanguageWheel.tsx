@@ -12,6 +12,7 @@ interface LanguageWheelProps {
   language: TranslatedLocale;
   onChange: (language: TranslatedLocale) => void;
   onContinue: () => void;
+  languages?: readonly TranslatedLocale[] | undefined;
 }
 
 interface WheelEntry {
@@ -61,12 +62,12 @@ const DRAG_THRESHOLD_PX = 6;
 
 const WHEEL_KEY_STEP: Record<string, number> = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 };
 
-function wheelIndex(index: number): number {
-  return ((index % WHEEL.length) + WHEEL.length) % WHEEL.length;
+function wheelIndex(index: number, length: number): number {
+  return ((index % length) + length) % length;
 }
 
-function wheelOffset(row: number, position: number): number {
-  return wheelIndex(row - position + WHEEL.length / 2) - WHEEL.length / 2;
+function wheelOffset(row: number, position: number, length: number): number {
+  return wheelIndex(row - position + length / 2, length) - length / 2;
 }
 
 function isTextEntry(target: EventTarget | null): boolean {
@@ -80,17 +81,20 @@ function LanguageWheelPicker(props: {
   language: TranslatedLocale;
   onChange: (language: TranslatedLocale) => void;
   onConfirm: () => void;
+  entries: readonly WheelEntry[];
 }) {
   const { t } = useText();
+  const entries = () => (props.entries.length > 0 ? props.entries : WHEEL);
   const [viewport, setViewport] = createSignal<HTMLElement>();
   const [drag, setDrag] = createStore({ active: false, anchor: 0, offset: 0, row: 1 });
   const index = () =>
     Math.max(
       0,
-      WHEEL.findIndex((entry) => entry.id === props.language),
+      entries().findIndex((entry) => entry.id === props.language),
     );
   const move = (to: number) => {
-    const next = WHEEL[wheelIndex(to)];
+    const list = entries();
+    const next = list[wheelIndex(to, list.length)];
     if (next && next.id !== props.language) props.onChange(next.id);
   };
   const position = () => (drag.active ? drag.anchor + drag.offset / drag.row : index());
@@ -172,8 +176,8 @@ function LanguageWheelPicker(props: {
       const step = WHEEL_KEY_STEP[event.key];
       let to: number;
       if (event.key === "Home") to = 0;
-      else if (event.key === "End") to = WHEEL.length - 1;
-      else if (step !== undefined) to = wheelIndex(index() + step);
+      else if (event.key === "End") to = entries().length - 1;
+      else if (step !== undefined) to = wheelIndex(index() + step, entries().length);
       else return;
       event.preventDefault();
       move(to);
@@ -210,19 +214,19 @@ function LanguageWheelPicker(props: {
           aria-labelledby={TITLE_ID}
           value={props.language}
           onChange={(value) => {
-            const entry = WHEEL.find((candidate) => candidate.id === value);
+            const entry = entries().find((candidate) => candidate.id === value);
             if (entry) props.onChange(entry.id);
           }}
         >
-          <For each={WHEEL}>
+          <For each={entries()}>
             {(entry, row) => (
               <RadioGroup.Item
                 class="language-wheel-item"
                 value={entry.id}
                 lang={entry.option.lang}
                 style={{
-                  "--offset": wheelOffset(row(), position()),
-                  "--distance": Math.min(3, Math.abs(wheelOffset(row(), position()))),
+                  "--offset": wheelOffset(row(), position(), entries().length),
+                  "--distance": Math.min(3, Math.abs(wheelOffset(row(), position(), entries().length))),
                 }}
               >
                 <RadioGroup.ItemInput />
@@ -268,6 +272,7 @@ export function LanguageWheel(props: LanguageWheelProps) {
           language={props.language}
           onChange={props.onChange}
           onConfirm={props.onContinue}
+          entries={props.languages ? WHEEL.filter((entry) => props.languages?.includes(entry.id)) : WHEEL}
         />
         <Button type="button" class="language-wheel-continue" onClick={() => props.onContinue()}>
           {t("account.language.continue")}

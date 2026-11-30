@@ -1,12 +1,33 @@
 import type {
+  AgentMemory,
   AgentTask,
   AgentTaskState,
   AgentTasksSnapshot,
+  Channel,
+  ChannelCommand,
+  ChannelMessage,
+  ChannelPage,
+  ChannelSummary,
+  McpServerConfig,
+  McpTestResult,
   RoutineCalendar,
   StorageUsage,
   StoredFileRow,
 } from "@openbot/contracts/ipc";
-import { createLocalWorkspaceApi, type LocalFile, type LocalTask } from "../local-workspace/local-workspace-api";
+import { MASKED_MCP_SECRET, SIGNED_OUT_CHANNEL_MEMBER_ID } from "@openbot/contracts/ipc";
+import type { TeamChannelsApi } from "@openbot/team-client/team-api-requests";
+import type { AgentMemoriesApi } from "../conversation/memories-port";
+import {
+  createLocalWorkspaceApi,
+  type LocalAgent,
+  type LocalConversation,
+  type LocalFile,
+  type LocalGroup,
+  type LocalMcpServer,
+  type LocalMemory,
+  type LocalMessage,
+  type LocalTask,
+} from "../local-workspace/local-workspace-api";
 import type { ScheduleSource } from "../schedule/schedule-port";
 import type { TasksSource } from "../tasks/tasks-port";
 
@@ -221,4 +242,282 @@ export function createLocalStorageUsage(accountFetch: typeof fetch) {
       return names.map((name) => ({ id: name, name, path: name }));
     },
   };
+}
+
+const emptyChannelMemories = async (): Promise<never[]> => [];
+const ignore = async (): Promise<void> => undefined;
+
+function toChannel(
+  group: LocalGroup,
+  last: { text: string; at: string; authorName: string } | null = null,
+): ChannelSummary {
+  return {
+    id: group.id,
+    name: group.name,
+    title: "",
+    instructions: "",
+    members: group.agentIds.map((agentId) => ({ agentId })),
+    leadAgentId: group.agentIds[0] ?? null,
+    archived: false,
+    revision: group.updatedAt,
+    createdAt: isoFrom(group.createdAt),
+    unreadCount: 0,
+    activeTasks: 0,
+    lastMessage: last ? { authorName: last.authorName, text: last.text, at: last.at } : null,
+  };
+}
+
+function channelFrom(group: LocalGroup): Channel {
+  const summary = toChannel(group);
+  return {
+    id: summary.id,
+    name: summary.name,
+    title: summary.title,
+    instructions: summary.instructions,
+    members: summary.members,
+    leadAgentId: summary.leadAgentId,
+    archived: summary.archived,
+    revision: summary.revision,
+    createdAt: summary.createdAt,
+  };
+}
+
+function toChannelMessage(
+  row: LocalMessage,
+  channelId: string,
+  sequence: number,
+  agents: readonly LocalAgent[],
+): ChannelMessage {
+  const agent = row.agentId ? agents.find((item) => item.id === row.agentId) : undefined;
+  const isUser = row.role === "user";
+  return {
+    id: row.id,
+    channelId,
+    sequence,
+    author: isUser
+      ? { kind: "member", id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" }
+      : { kind: "agent", id: agent?.id ?? row.agentId ?? "agent", name: agent?.name ?? "Agent" },
+    taskId: null,
+    superseded: false,
+    message: {
+      id: row.id,
+      author: isUser ? "user" : row.role === "system" ? "system" : "assistant",
+      text: row.content,
+      createdAt: isoFrom(row.createdAt),
+      status: "completed",
+      ...(row.agentId ? { senderAgentId: row.agentId } : {}),
+    },
+  };
+}
+
+async function conversationForGroup(
+  api: ReturnType<typeof createLocalWorkspaceApi>,
+  group: LocalGroup,
+): Promise<LocalConversation> {
+  const listed = await api.listConversations({ groupId: group.id });
+  const existing = listed.conversations[0];
+  if (existing) return existing;
+  const created = await api.createConversation({ groupId: group.id });
+  return created.conversation;
+}
+
+export function createLocalChannels(
+  api: ReturnType<typeof createLocalWorkspaceApi>,
+  onChanged: (channelId?: string) => void,
+): TeamChannelsApi {
+  async function loadGroup(channelId: string): Promise<LocalGroup> {
+    const { groups } = await api.listGroups();
+    const group = groups.find((item) => item.id === channelId);
+    if (!group) throw new Error("The group was not found.");
+    return group;
+  }
+
+  return {
+    listChannels: async () => {
+      const [{ groups }, { agents }] = await Promise.all([api.listGroups(), api.listAgents()]);
+      const summaries: ChannelSummary[] = [];
+      for (const group of groups) {
+        const listed = await api.listConversations({ groupId: group.id });
+        const conversation = listed.conversations[0];
+        let last: { text: string; at: string; authorName: string } | null = null;
+        if (conversation) {
+          const page = await api.getConversation(conversation.id);
+          const message = page.messages.at(-1);
+          if (message) {
+            const agent = message.agentId ? agents.find((item) => item.id === message.agentId) : undefined;
+            last = {
+              text: message.content,
+              at: isoFrom(message.createdAt),
+              authorName: message.role === "user" ? "You" : (agent?.name ?? "Agent"),
+            };
+          }
+        }
+        summaries.push(toChannel(group, last));
+      }
+      return summaries;
+    },
+    readChannel: async (input) => {
+      const group = await loadGroup(input.channelId);
+      const { agents } = await api.listAgents();
+      const conversation = await conversationForGroup(api, group);
+      const page = await api.getConversation(conversation.id);
+      const messages = page.messages.map((row, index) => toChannelMessage(row, group.id, index + 1, agents));
+      const channelPage: ChannelPage = {
+        channel: channelFrom(group),
+        messages,
+        tasks: [],
+        olderCursor: null,
+        throughSequence: messages.length,
+      };
+      return channelPage;
+    },
+    channelCommand: async (command: ChannelCommand) => {
+      if (command.type === "save") {
+        const agentIds = command.draft.members.map((member) => member.agentId);
+        const existing = await api
+          .listGroups()
+          .then((result) => result.groups.find((item) => item.id === command.channelId));
+        const group = existing
+          ? (await api.updateGroup(command.channelId, { name: command.draft.name, agentIds })).group
+          : (await api.createGroup({ id: command.channelId, name: command.draft.name, agentIds })).group;
+        onChanged(group.id);
+        return channelFrom(group);
+      }
+      if (command.type === "archive") {
+        await api.deleteGroup(command.channelId);
+        onChanged(command.channelId);
+        return {
+          id: command.channelId,
+          name: "",
+          title: "",
+          instructions: "",
+          members: [],
+          leadAgentId: null,
+          archived: true,
+          revision: Date.now(),
+          createdAt: new Date().toISOString(),
+        };
+      }
+      if (command.type === "send") {
+        const group = await loadGroup(command.channelId);
+        const conversation = await conversationForGroup(api, group);
+        const text = command.recipientAgentId
+          ? mentionLead(
+              command.text,
+              command.recipientAgentId,
+              group,
+              await api.listAgents().then((result) => result.agents),
+            )
+          : command.text;
+        await api.sendMessage(conversation.id, text, command.attachmentDraftIds);
+        onChanged(command.channelId);
+        return channelFrom(group);
+      }
+      if (command.type === "read") {
+        return channelFrom(await loadGroup(command.channelId));
+      }
+      throw new Error("This group action is not available on this server.");
+    },
+    listChannelMemories: () => emptyChannelMemories(),
+    createChannelMemory: async () => {
+      throw new Error("Group memories are not available on this server.");
+    },
+    updateChannelMemory: async () => {
+      throw new Error("Group memories are not available on this server.");
+    },
+    deleteChannelMemory: ignore,
+    clearChannelMemories: ignore,
+    listChannelRoutines: async () => [],
+    createChannelRoutine: async () => {
+      throw new Error("Group schedules are not available here. Use the Schedule page.");
+    },
+    updateChannelRoutine: async () => {
+      throw new Error("Group schedules are not available here. Use the Schedule page.");
+    },
+    deleteChannelRoutine: ignore,
+    testChannelRoutine: async () => {
+      throw new Error("Group schedules are not available here. Use the Schedule page.");
+    },
+    listChannelRoutineRuns: async () => [],
+  };
+}
+
+function mentionLead(text: string, agentId: string, group: LocalGroup, agents: readonly LocalAgent[]): string {
+  if (!group.agentIds.includes(agentId)) return text;
+  const agent = agents.find((item) => item.id === agentId);
+  if (!agent) return text;
+  const mention = `@${agent.name}`;
+  return text.includes(mention) ? text : `${mention} ${text}`.trim();
+}
+
+export function toAgentMemory(memory: LocalMemory): AgentMemory {
+  const at = isoFrom(memory.createdAt);
+  return {
+    id: memory.id,
+    agentId: memory.agentId,
+    text: memory.content,
+    origin: "manual",
+    sourceTurnId: null,
+    createdAt: at,
+    updatedAt: at,
+  };
+}
+
+export function createLocalMemoriesApi(
+  api: ReturnType<typeof createLocalWorkspaceApi>,
+  onChanged: (agentId: string) => void,
+): AgentMemoriesApi {
+  return {
+    listMemories: async (agentId) => {
+      const { memories } = await api.listMemories(agentId);
+      return memories.map(toAgentMemory);
+    },
+    getMemorySelection: async () => null,
+    setMemoryInclusion: async () => ({ selections: [], usedBytes: 0, budgetBytes: 8192 }),
+    createMemory: async ({ agentId, text }) => {
+      const result = await api.createMemory({ agentId, content: text });
+      onChanged(agentId);
+      return toAgentMemory(result.memory);
+    },
+    updateMemory: async ({ agentId, memoryId, text }) => {
+      const result = await api.updateMemory(memoryId, { content: text });
+      onChanged(agentId);
+      return toAgentMemory(result.memory);
+    },
+    deleteMemory: async ({ agentId, memoryId }) => {
+      await api.deleteMemory(memoryId);
+      onChanged(agentId);
+    },
+    clearMemories: async (agentId) => {
+      await api.clearMemories(agentId);
+      onChanged(agentId);
+    },
+    onEvent: () => () => undefined,
+  };
+}
+
+export function toMcpConfig(server: LocalMcpServer): McpServerConfig {
+  return {
+    id: server.id,
+    name: server.name,
+    transport: "http",
+    enabled: true,
+    command: "",
+    args: [],
+    env: [],
+    envPassthrough: [],
+    workingDirectory: "",
+    url: server.url,
+    headers: server.authPresent ? [{ key: server.authHeader ?? "Authorization", value: MASKED_MCP_SECRET }] : [],
+  };
+}
+
+export function mcpAuthFrom(config: McpServerConfig): { authHeader?: string; authToken?: string } {
+  const header = config.headers[0];
+  if (!header || header.value === MASKED_MCP_SECRET || !header.value.trim()) return {};
+  return { authHeader: header.key || "Authorization", authToken: header.value };
+}
+
+export function mcpTestResult(server: LocalMcpServer): McpTestResult {
+  return { toolCount: server.tools.length, error: null };
 }

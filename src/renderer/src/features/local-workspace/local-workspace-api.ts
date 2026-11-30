@@ -72,6 +72,7 @@ export interface LocalAgent {
   name: string;
   avatar: LocalAvatar;
   instructions: string;
+  title: string;
   scope: AgentScope;
   createdAt: number;
   updatedAt: number;
@@ -212,8 +213,26 @@ export function createLocalWorkspaceApi(accountFetch: typeof fetch) {
           return list.length === memories.length ? { memories: list } : null;
         },
       ),
+    createMemory: (input: { agentId: string; content: string }) =>
+      request("v1/local/memories", { method: "POST", body: JSON.stringify(input) }, (value) => {
+        const memory = readMemory(record(value)?.memory);
+        return memory ? { memory } : null;
+      }),
+    updateMemory: (id: string, input: { content: string }) =>
+      request(
+        `v1/local/memories/${encodeURIComponent(id)}`,
+        { method: "PATCH", body: JSON.stringify(input) },
+        (value) => {
+          const memory = readMemory(record(value)?.memory);
+          return memory ? { memory } : null;
+        },
+      ),
     deleteMemory: (id: string) =>
       request(`v1/local/memories/${encodeURIComponent(id)}`, { method: "DELETE", body: "{}" }, () => ({
+        deleted: true,
+      })),
+    clearMemories: (agentId: string) =>
+      request(`v1/local/memories?agentId=${encodeURIComponent(agentId)}`, { method: "DELETE", body: "{}" }, () => ({
         deleted: true,
       })),
     listAgents: () =>
@@ -223,14 +242,20 @@ export function createLocalWorkspaceApi(accountFetch: typeof fetch) {
         const list = agents.map(readAgent).filter((item): item is LocalAgent => item !== null);
         return list.length === agents.length ? { agents: list } : null;
       }),
-    createAgent: (input: { name: string; avatar: LocalAvatar; instructions?: string; scope?: AgentScope }) =>
+    createAgent: (input: {
+      name: string;
+      avatar: LocalAvatar;
+      instructions?: string;
+      title?: string;
+      scope?: AgentScope;
+    }) =>
       request("v1/local/agents", { method: "POST", body: JSON.stringify(input) }, (value) => {
         const agent = readAgent(record(value)?.agent);
         return agent ? { agent } : null;
       }),
     updateAgent: (
       id: string,
-      input: { name?: string; avatar?: LocalAvatar; instructions?: string; scope?: AgentScope },
+      input: { name?: string; avatar?: LocalAvatar; instructions?: string; title?: string; scope?: AgentScope },
     ) =>
       request(
         `v1/local/agents/${encodeURIComponent(id)}`,
@@ -249,11 +274,20 @@ export function createLocalWorkspaceApi(accountFetch: typeof fetch) {
         const list = groups.map(readGroup).filter((item): item is LocalGroup => item !== null);
         return list.length === groups.length ? { groups: list } : null;
       }),
-    createGroup: (input: { name: string; agentIds: string[] }) =>
+    createGroup: (input: { id?: string; name: string; agentIds: string[] }) =>
       request("v1/local/groups", { method: "POST", body: JSON.stringify(input) }, (value) => {
         const group = readGroup(record(value)?.group);
         return group ? { group } : null;
       }),
+    updateGroup: (id: string, input: { name?: string; agentIds?: string[] }) =>
+      request(
+        `v1/local/groups/${encodeURIComponent(id)}`,
+        { method: "PATCH", body: JSON.stringify(input) },
+        (value) => {
+          const group = readGroup(record(value)?.group);
+          return group ? { group } : null;
+        },
+      ),
     deleteGroup: (id: string) =>
       request(`v1/local/groups/${encodeURIComponent(id)}`, { method: "DELETE", body: "{}" }, () => ({ deleted: true })),
     listConversations: (query?: { agentId?: string; groupId?: string }) => {
@@ -324,6 +358,20 @@ export function createLocalWorkspaceApi(accountFetch: typeof fetch) {
       agentIds?: string[];
     }) =>
       request("v1/local/mcp", { method: "POST", body: JSON.stringify(input) }, (value) => {
+        const server = readMcp(record(value)?.server);
+        return server ? { server } : null;
+      }),
+    updateMcpServer: (
+      id: string,
+      input: {
+        name?: string;
+        url?: string;
+        transport?: McpTransport;
+        authHeader?: string;
+        authToken?: string;
+      },
+    ) =>
+      request(`v1/local/mcp/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) }, (value) => {
         const server = readMcp(record(value)?.server);
         return server ? { server } : null;
       }),
@@ -459,7 +507,7 @@ function readSettings(value: unknown): LocalSettings | null {
   };
 }
 
-function isSearchProvider(value: unknown): value is SearchProvider {
+export function isSearchProvider(value: unknown): value is SearchProvider {
   return typeof value === "string" && SEARCH_PROVIDERS.some((item) => item === value);
 }
 
@@ -522,6 +570,7 @@ function readAgent(value: unknown): LocalAgent | null {
     name: data.name,
     avatar: data.avatar,
     instructions: data.instructions,
+    title: isString(data.title) ? data.title : "",
     scope: isScope(data.scope) ? data.scope : "personal",
     createdAt: data.createdAt,
     updatedAt: data.updatedAt,

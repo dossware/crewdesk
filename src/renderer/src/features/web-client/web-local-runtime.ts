@@ -9,10 +9,16 @@ import type {
   CreateAgentInput,
   QueueSnapshot,
 } from "@openbot/contracts/ipc";
-import { isAgentProviderRef, STORAGE_CAPABILITY } from "@openbot/contracts/ipc";
+import {
+  CHANNEL_CHATS_CAPABILITY,
+  isAgentProviderRef,
+  MCP_SERVERS_CAPABILITY,
+  STORAGE_CAPABILITY,
+} from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
+import { MCP_ROUTES } from "@openbot/contracts/team-protocol/mcp-v1";
 import { PROVIDERS_V8_CAPABILITY, PROVIDERS_V8_ROUTES } from "@openbot/contracts/team-protocol/providers-v8";
 import type { RemoteTeamHost } from "@openbot/team-client/remote-directory";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
@@ -24,7 +30,15 @@ import {
   type LocalProvider,
 } from "../local-workspace/local-workspace-api";
 import type { WebRuntimeFactory } from "./web-client-context";
-import { createLocalStorageUsage, isoFrom } from "./web-local-sources";
+import {
+  createLocalChannels,
+  createLocalMemoriesApi,
+  createLocalStorageUsage,
+  isoFrom,
+  mcpAuthFrom,
+  mcpTestResult,
+  toMcpConfig,
+} from "./web-local-sources";
 import type { WebWorkspaceRuntime } from "./web-runtime";
 
 const LOCAL_HOST_ID = "local-server";
@@ -115,7 +129,7 @@ function toSummary(
   return {
     id: agent.id,
     name: agent.name,
-    title: "",
+    title: agent.title,
     description: agent.instructions,
     notifications: true,
     provider,
@@ -178,6 +192,18 @@ async function buildStatus(api: ReturnType<typeof createLocalWorkspaceApi>): Pro
 const unavailable = async () => {
   throw new Error("This action is not available on this server.");
 };
+
+function pathnameOf(path: string): string {
+  try {
+    return new URL(path, "http://local.invalid").pathname;
+  } catch {
+    return path;
+  }
+}
+
+async function listMcpConfigs(api: ReturnType<typeof createLocalWorkspaceApi>) {
+  return (await api.listMcpServers()).servers.map(toMcpConfig);
+}
 
 export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, accountFetch) => {
   const api = createLocalWorkspaceApi(accountFetch);
@@ -252,8 +278,104 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
         toolRuntimes: [],
       });
     }
+    const route = pathnameOf(path);
+    const memoryMatch = /^\/v1\/agents\/([^/]+)\/memories(?:\/([^/]+))?$/u.exec(route);
+    if (memoryMatch) {
+      const agentId = decodeURIComponent(memoryMatch[1] ?? "");
+      const memoryId = memoryMatch[2] ? decodeURIComponent(memoryMatch[2]) : undefined;
+      const memories = createLocalMemoriesApi(api, (id) => {
+        events.event(LOCAL_HOST_ID, { type: "memories-changed", agentId: id });
+      });
+      if (method === "GET" && !memoryId) return decode(await memories.listMemories(agentId));
+      if (method === "POST" && !memoryId) {
+        const text = isDynamicRecord(body) && isString(body.text) ? body.text : "";
+        return decode(await memories.createMemory({ agentId, text }));
+      }
+      if (method === "PATCH" && memoryId) {
+        const text = isDynamicRecord(body) && isString(body.text) ? body.text : "";
+        return decode(await memories.updateMemory({ agentId, memoryId, text }));
+      }
+      if (method === "DELETE" && memoryId) {
+        await memories.deleteMemory({ agentId, memoryId });
+        return decode(undefined);
+      }
+      if (method === "DELETE" && !memoryId) {
+        await memories.clearMemories(agentId);
+        return decode(undefined);
+      }
+    }
+    if (route === MCP_ROUTES.list && method === "GET") {
+      return decode(await listMcpConfigs(api));
+    }
+    if (route === MCP_ROUTES.save && method === "POST") {
+      const config = isDynamicRecord(body) ? body.config : undefined;
+      if (!isDynamicRecord(config) || !isString(config.name) || !isString(config.url)) {
+        throw new Error("Enter a name and URL for the connector.");
+      }
+      if (isString(config.transport) && config.transport === "stdio") {
+        throw new Error("This server only supports HTTP MCP connectors.");
+      }
+      const auth = mcpAuthFrom({
+        id: isString(config.id) ? config.id : "",
+        name: config.name,
+        transport: "http",
+        enabled: true,
+        command: "",
+        args: [],
+        env: [],
+        envPassthrough: [],
+        workingDirectory: "",
+        url: config.url,
+        headers: Array.isArray(config.headers)
+          ? config.headers.flatMap((item) =>
+              isDynamicRecord(item) && isString(item.key) && isString(item.value)
+                ? [{ key: item.key, value: item.value }]
+                : [],
+            )
+          : [],
+      });
+      const existing =
+        isString(config.id) && config.id
+          ? (await api.listMcpServers()).servers.find((item) => item.id === config.id)
+          : undefined;
+      if (existing) {
+        await api.updateMcpServer(existing.id, {
+          name: config.name,
+          url: config.url,
+          transport: existing.transport,
+          ...auth,
+        });
+      } else {
+        await api.createMcpServer({ name: config.name, url: config.url, transport: "http", ...auth });
+      }
+      return decode(await listMcpConfigs(api));
+    }
+    if (route === MCP_ROUTES.remove && method === "POST") {
+      const id = isDynamicRecord(body) && isString(body.mcpServerId) ? body.mcpServerId : "";
+      if (!id) throw new Error("Choose a connector to remove.");
+      await api.deleteMcpServer(id);
+      return decode(await listMcpConfigs(api));
+    }
+    if (route === MCP_ROUTES.toggle && method === "POST") {
+      return decode(await listMcpConfigs(api));
+    }
+    if (route === MCP_ROUTES.test && method === "POST") {
+      const config = isDynamicRecord(body) ? body.config : undefined;
+      const id = isDynamicRecord(config) && isString(config.id) ? config.id : "";
+      const listed = await api.listMcpServers();
+      const server = listed.servers.find((item) => item.id === id);
+      if (server) return decode(mcpTestResult(server));
+      throw new Error("Save the connector first, then test it.");
+    }
     throw new Error("This setting is not available on this server.");
   };
+
+  const channelListeners = new Set<() => void>();
+  const channels = createLocalChannels(api, (channelId) => {
+    revision += 1;
+    events.event(LOCAL_HOST_ID, { type: "channels-changed", channelId: channelId ?? "", revision });
+    for (const listener of channelListeners) listener();
+  });
 
   const runtime: WebWorkspaceRuntime = {
     admin: {
@@ -300,6 +422,8 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
         AGENT_TASKS_CAPABILITY,
         STORAGE_CAPABILITY,
         PROVIDERS_V8_CAPABILITY,
+        CHANNEL_CHATS_CAPABILITY,
+        MCP_SERVERS_CAPABILITY,
       ];
     },
     async disconnect() {
@@ -387,6 +511,17 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
     agentAvatar: async (_agentId, avatarUrl) => avatarUrl,
     models: async () => MODEL_OPTIONS,
     status: () => buildStatus(api),
+    channels: {
+      ...channels,
+      setChannelImage: async (input) =>
+        channels.readChannel({ channelId: input.channelId }).then((page) => page.channel),
+      onListChanged: (listener: () => void) => {
+        channelListeners.add(listener);
+        return () => {
+          channelListeners.delete(listener);
+        };
+      },
+    },
     async createAgent(input) {
       const created = await api.createAgent({
         name: input.name,
@@ -410,6 +545,7 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
         name: `${source.name} copy`,
         avatar: source.avatar,
         instructions: source.instructions,
+        title: source.title,
       });
       return {
         agent: toSummary(created.agent, undefined, "claude", "claude-sonnet-4-5"),
@@ -419,6 +555,7 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
     async updateAgent(input) {
       await api.updateAgent(input.agentId, {
         ...(input.name ? { name: input.name } : {}),
+        ...(input.title !== undefined ? { title: input.title } : {}),
         ...(input.description !== undefined ? { instructions: input.description } : {}),
         ...(input.avatarSeed
           ? { avatar: `s/${input.avatarSeed}/${input.avatarHue ?? ""}/${input.avatarColor ?? ""}` }
