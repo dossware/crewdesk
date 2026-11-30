@@ -12,6 +12,8 @@ export type FlameShape = (typeof FLAME_SHAPES)[number];
 export type AgentScope = "personal" | "shared";
 export type McpTransport = "http" | "sse";
 export type TaskStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
+export const SEARCH_PROVIDERS = ["brave", "tavily", "searxng"] as const;
+export type SearchProvider = (typeof SEARCH_PROVIDERS)[number];
 
 export interface AgentLook {
   style: FlameStyle;
@@ -51,6 +53,18 @@ export interface LocalSettings {
   keyPresent: boolean;
   keyLast4: string | null;
   isAdmin: boolean;
+  searchProvider: SearchProvider | null;
+  searchKeyPresent: boolean;
+  searchKeyLast4: string | null;
+  searchEndpoint: string | null;
+}
+
+export interface LocalMemory {
+  id: string;
+  agentId: string;
+  agentName: string | null;
+  content: string;
+  createdAt: number;
 }
 
 export interface LocalAgent {
@@ -185,6 +199,23 @@ export function createLocalWorkspaceApi(accountFetch: typeof fetch) {
     getSettings: () => request("v1/local/settings", {}, readSettings),
     saveSettings: (input: { provider: LocalProvider; apiKey?: string }) =>
       request("v1/local/settings", { method: "PUT", body: JSON.stringify(input) }, readSettings),
+    saveSearchSettings: (input: { provider: SearchProvider; apiKey?: string; endpoint?: string }) =>
+      request("v1/local/settings/search", { method: "PUT", body: JSON.stringify(input) }, readSearchSettings),
+    listMemories: (agentId?: string) =>
+      request(
+        agentId ? `v1/local/memories?agentId=${encodeURIComponent(agentId)}` : "v1/local/memories",
+        {},
+        (value) => {
+          const memories = record(value)?.memories;
+          if (!Array.isArray(memories)) return null;
+          const list = memories.map(readMemory).filter((item): item is LocalMemory => item !== null);
+          return list.length === memories.length ? { memories: list } : null;
+        },
+      ),
+    deleteMemory: (id: string) =>
+      request(`v1/local/memories/${encodeURIComponent(id)}`, { method: "DELETE", body: "{}" }, () => ({
+        deleted: true,
+      })),
     listAgents: () =>
       request("v1/local/agents", {}, (value) => {
         const agents = record(value)?.agents;
@@ -418,7 +449,56 @@ function readSettings(value: unknown): LocalSettings | null {
   if (data.provider !== null && provider === null && data.provider !== undefined) return null;
   if (typeof data.keyPresent !== "boolean") return null;
   if (!(data.keyLast4 === null || isString(data.keyLast4))) return null;
-  return { provider, keyPresent: data.keyPresent, keyLast4: data.keyLast4, isAdmin: data.isAdmin === true };
+  const search = readSearchFields(data);
+  return {
+    provider,
+    keyPresent: data.keyPresent,
+    keyLast4: data.keyLast4,
+    isAdmin: data.isAdmin === true,
+    ...search,
+  };
+}
+
+function isSearchProvider(value: unknown): value is SearchProvider {
+  return typeof value === "string" && SEARCH_PROVIDERS.some((item) => item === value);
+}
+
+function readSearchFields(
+  data: ReturnType<typeof record>,
+): Omit<LocalSettings, "provider" | "keyPresent" | "keyLast4" | "isAdmin"> {
+  const searchProvider =
+    data && (data.searchProvider === null || data.searchProvider === undefined)
+      ? null
+      : data && isSearchProvider(data.searchProvider)
+        ? data.searchProvider
+        : null;
+  return {
+    searchProvider,
+    searchKeyPresent: Boolean(data?.searchKeyPresent),
+    searchKeyLast4: data && isString(data.searchKeyLast4) ? data.searchKeyLast4 : null,
+    searchEndpoint: data && isString(data.searchEndpoint) ? data.searchEndpoint : null,
+  };
+}
+
+function readSearchSettings(value: unknown): ReturnType<typeof readSearchFields> | null {
+  const data = record(value);
+  if (!data) return null;
+  return readSearchFields(data);
+}
+
+function readMemory(value: unknown): LocalMemory | null {
+  const data = record(value);
+  if (!data || !isString(data.id) || !isString(data.agentId) || !isString(data.content) || !isNumber(data.createdAt)) {
+    return null;
+  }
+  return {
+    id: data.id,
+    agentId: data.agentId,
+    agentName:
+      data.agentName === null || data.agentName === undefined ? null : isString(data.agentName) ? data.agentName : null,
+    content: data.content,
+    createdAt: data.createdAt,
+  };
 }
 
 function isLocalProvider(value: unknown): value is LocalProvider {

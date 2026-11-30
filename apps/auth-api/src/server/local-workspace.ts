@@ -9,7 +9,14 @@ import {
   requestedScope,
   resolveAdminRole,
 } from "./local-workspace-access";
-import { decryptApiKey, decryptMcpAuth, encryptApiKey, encryptMcpAuth } from "./local-workspace-crypto";
+import {
+  decryptApiKey,
+  decryptMcpAuth,
+  decryptSearchKey,
+  encryptApiKey,
+  encryptMcpAuth,
+  encryptSearchKey,
+} from "./local-workspace-crypto";
 import {
   DEFAULT_STEP_CAP,
   isStaleJob,
@@ -40,6 +47,8 @@ import {
   mcpToolName,
   parseTools,
 } from "./local-workspace-mcp";
+import { type MemoryItem, selectRelevantMemories } from "./local-workspace-memory";
+import { assertPublicHttpUrl, fetchPublicUrl } from "./local-workspace-net";
 import { isLocalProvider, type LocalProvider, ProviderError, runToolLoop } from "./local-workspace-providers";
 import {
   DEFAULT_SCHEDULE_TIMEZONE,
@@ -48,6 +57,7 @@ import {
   isValidTimeZone,
   nextDailyRun,
 } from "./local-workspace-schedule";
+import { formatSearchHits, isSearchProvider, type SearchProvider, webSearch } from "./local-workspace-search";
 import {
   ASK_AGENT_MAX_DEPTH,
   agentsForReply,
@@ -86,6 +96,20 @@ interface SettingsRow {
   key_ciphertext: string;
   key_iv: string;
   key_last4: string;
+}
+interface SearchSettingsRow {
+  provider: string;
+  key_ciphertext: string | null;
+  key_iv: string | null;
+  key_last4: string | null;
+  endpoint: string | null;
+}
+interface MemoryRow {
+  id: string;
+  user_id: string;
+  agent_id: string;
+  content: string;
+  created_at: number;
 }
 interface AgentRow {
   id: string;
@@ -362,6 +386,42 @@ async function loadSettings(database: D1Database, userId: string): Promise<Setti
     "SELECT provider, key_ciphertext, key_iv, key_last4 FROM local_workspace_settings WHERE user_id = ?",
     userId,
   );
+}
+
+async function loadSearchSettings(database: D1Database, userId: string): Promise<SearchSettingsRow | null> {
+  return queryFirst<SearchSettingsRow>(
+    database,
+    "SELECT provider, key_ciphertext, key_iv, key_last4, endpoint FROM local_workspace_search_settings WHERE user_id = ?",
+    userId,
+  );
+}
+
+function publicSearchSettings(row: SearchSettingsRow | null) {
+  return {
+    searchProvider: row && isSearchProvider(row.provider) ? row.provider : null,
+    searchKeyPresent: Boolean(row?.key_ciphertext),
+    searchKeyLast4: row?.key_last4 ?? null,
+    searchEndpoint: row?.endpoint ?? null,
+  };
+}
+
+function publicMemory(row: MemoryRow, agentName: string | null) {
+  return {
+    id: row.id,
+    agentId: row.agent_id,
+    agentName,
+    content: row.content,
+    createdAt: row.created_at,
+  };
+}
+
+async function listAgentMemories(database: D1Database, agentId: string): Promise<MemoryItem[]> {
+  const rows = await queryAll<MemoryRow>(
+    database,
+    "SELECT id, user_id, agent_id, content, created_at FROM local_workspace_memories WHERE agent_id = ? ORDER BY created_at DESC",
+    agentId,
+  );
+  return rows.map((row) => ({ id: row.id, content: row.content, createdAt: row.created_at }));
 }
 
 async function loadUserEmail(database: D1Database, userId: string): Promise<string | null> {
@@ -746,16 +806,22 @@ function toRoster(row: AgentRow): RosterAgent {
   };
 }
 
-async function buildInstructions(database: D1Database, userId: string, agent: AgentRow): Promise<string> {
+async function buildInstructions(database: D1Database, userId: string, agent: AgentRow, query = ""): Promise<string> {
   const visible = await listVisibleAgents(database, userId);
-  return buildAgentSystemPrompt(toRoster(agent), visible.filter((item) => item.id !== agent.id).map(toRoster));
+  const relevant = selectRelevantMemories(await listAgentMemories(database, agent.id), query || agent.instructions);
+  return buildAgentSystemPrompt(
+    toRoster(agent),
+    visible.filter((item) => item.id !== agent.id).map(toRoster),
+    relevant.map((item) => item.content),
+  );
 }
 
 function createToolContext(options: {
   database: D1Database;
-  bindings: WorkerBindings;
+  bindings: Pick<WorkerBindings, "DB"> & Partial<WorkerBindings>;
   userId: string;
   isAdmin: boolean;
+  secret: string;
   conversationId?: string;
   currentAgentId?: string;
   askDepth?: number;
@@ -763,7 +829,7 @@ function createToolContext(options: {
   apiKey?: string;
   scheduleTask: (task: TaskRow) => void;
 }): WorkspaceToolContext {
-  const { database, bindings, userId, isAdmin } = options;
+  const { database, bindings, userId, isAdmin, secret } = options;
   const root = libraryRoot(dataDirectory(bindings));
   const askDepth = options.askDepth ?? 0;
   return {
@@ -794,7 +860,7 @@ function createToolContext(options: {
         askDepth: askDepth + 1,
       });
       nested.callMcpTool = mcp.call;
-      const instructions = await buildInstructions(database, userId, row);
+      const instructions = await buildInstructions(database, userId, row, message);
       return runToolLoop({
         provider: options.provider,
         apiKey: options.apiKey,
@@ -957,6 +1023,47 @@ function createToolContext(options: {
       );
       return publicSchedule(row);
     },
+    async webSearch(query) {
+      const row = await loadSearchSettings(database, userId);
+      if (!row || !isSearchProvider(row.provider)) throw new Error("Add a search provider in Settings.");
+      const apiKey =
+        row.key_ciphertext && row.key_iv ? await decryptSearchKey(secret, row.key_ciphertext, row.key_iv) : undefined;
+      const hits = await webSearch({
+        provider: row.provider,
+        query,
+        apiKey,
+        endpoint: row.endpoint ?? undefined,
+      });
+      return formatSearchHits(hits);
+    },
+    async fetchUrl(url) {
+      const result = await fetchPublicUrl({ url });
+      const text = result.text.length > 8000 ? result.text.slice(0, 8000) : result.text;
+      return `Fetched ${result.url} (${result.contentType}):\n${text}`;
+    },
+    async remember(content) {
+      const agentId = options.currentAgentId;
+      if (!agentId) throw new Error("Memory is only available for an agent.");
+      const agent = await requireVisibleAgent(database, userId, agentId);
+      if (!agent) throw new Error("The agent was not found.");
+      const now = Date.now();
+      const id = crypto.randomUUID();
+      await queryRun(
+        database,
+        "INSERT INTO local_workspace_memories (id, user_id, agent_id, content, created_at) VALUES (?, ?, ?, ?, ?)",
+        id,
+        userId,
+        agentId,
+        content,
+        now,
+      );
+      return { id, content };
+    },
+    async recall(query) {
+      const agentId = options.currentAgentId;
+      if (!agentId) throw new Error("Memory is only available for an agent.");
+      return selectRelevantMemories(await listAgentMemories(database, agentId), query);
+    },
   };
 }
 
@@ -1002,7 +1109,7 @@ function jobHooksFor(
       const agent = task.agentId ? await requireVisibleAgent(database, userId, task.agentId) : null;
       const apiKey = await decryptApiKey(secret, settings.key_ciphertext, settings.key_iv);
       const instructions = agent
-        ? await buildInstructions(database, userId, agent)
+        ? await buildInstructions(database, userId, agent, task.prompt)
         : "You are a background workspace agent.";
       return runToolLoop({
         provider: settings.provider,
@@ -1010,8 +1117,27 @@ function jobHooksFor(
         instructions,
         history: [],
         userMessage: taskStepPrompt(task),
-        tools: [],
-        dispatch: async () => "",
+        tools: WORKSPACE_TOOLS,
+        dispatch: async (call) => {
+          if (!agent) return "";
+          const ctx = createToolContext({
+            database,
+            bindings,
+            userId,
+            isAdmin: false,
+            secret,
+            conversationId: task.conversationId ?? undefined,
+            currentAgentId: agent.id,
+            askDepth: 0,
+            provider:
+              settings.provider === "anthropic" || settings.provider === "openai" || settings.provider === "gemini"
+                ? settings.provider
+                : undefined,
+            apiKey,
+            scheduleTask: () => undefined,
+          });
+          return (await dispatchWorkspaceTool(call, ctx)).text;
+        },
         bindings: { endpoint: (fallback) => providerEndpoint(bindings, fallback) },
       });
     },
@@ -1136,11 +1262,13 @@ export const handleLocalWorkspace: (
 
   if (path === "v1/local/settings" && request.method === "GET") {
     const row = yield* Effect.tryPromise(() => loadSettings(database, userId));
+    const search = yield* Effect.tryPromise(() => loadSearchSettings(database, userId));
     return json({
       provider: row && isLocalProvider(row.provider) ? row.provider : null,
       keyPresent: Boolean(row),
       keyLast4: row?.key_last4 ?? null,
       isAdmin,
+      ...publicSearchSettings(search),
     });
   }
 
@@ -1172,7 +1300,14 @@ export const handleLocalWorkspace: (
           now,
         ),
       );
-      return json({ provider: body.provider, keyPresent: true, keyLast4: last4(apiKey), isAdmin });
+      const search = yield* Effect.tryPromise(() => loadSearchSettings(database, userId));
+      return json({
+        provider: body.provider,
+        keyPresent: true,
+        keyLast4: last4(apiKey),
+        isAdmin,
+        ...publicSearchSettings(search),
+      });
     }
     yield* Effect.tryPromise(() =>
       queryRun(
@@ -1183,7 +1318,14 @@ export const handleLocalWorkspace: (
         userId,
       ),
     );
-    return json({ provider: body.provider, keyPresent: true, keyLast4: existing?.key_last4 ?? null, isAdmin });
+    const search = yield* Effect.tryPromise(() => loadSearchSettings(database, userId));
+    return json({
+      provider: body.provider,
+      keyPresent: true,
+      keyLast4: existing?.key_last4 ?? null,
+      isAdmin,
+      ...publicSearchSettings(search),
+    });
   }
 
   if (path === "v1/local/agents" && request.method === "GET") {
@@ -1259,6 +1401,7 @@ export const handleLocalWorkspace: (
         await queryRun(database, "DELETE FROM local_workspace_conversations WHERE agent_id = ?", agent.id);
         await queryRun(database, "DELETE FROM local_workspace_group_members WHERE agent_id = ?", agent.id);
         await queryRun(database, "DELETE FROM local_workspace_mcp_agent_access WHERE agent_id = ?", agent.id);
+        await queryRun(database, "DELETE FROM local_workspace_memories WHERE agent_id = ?", agent.id);
         await queryRun(database, "DELETE FROM local_workspace_agents WHERE id = ?", agent.id);
       });
       return json({ deleted: true });
@@ -1452,6 +1595,7 @@ export const handleLocalWorkspace: (
         bindings,
         userId,
         isAdmin,
+        secret,
         conversationId: conversation.id,
         currentAgentId: agent.id,
         askDepth: 0,
@@ -1460,7 +1604,7 @@ export const handleLocalWorkspace: (
         scheduleTask,
       });
       ctx.callMcpTool = mcp.call;
-      const instructions = yield* Effect.tryPromise(() => buildInstructions(database, userId, agent));
+      const instructions = yield* Effect.tryPromise(() => buildInstructions(database, userId, agent, modelMessage));
       const historyItems = history.concat(replies).map((row) => ({
         role: row.role,
         content: row.content,
@@ -2009,6 +2153,99 @@ export const handleLocalWorkspace: (
       );
       return json({ deleted: true });
     }
+  }
+
+  if (path === "v1/local/settings/search" && request.method === "PUT") {
+    const body = yield* readJsonObject(request);
+    if (!isSearchProvider(body.provider)) {
+      return failure(400, "invalid_provider", "Choose Brave, Tavily or SearXNG.");
+    }
+    const provider: SearchProvider = body.provider;
+    const apiKey = trimKey(body.apiKey);
+    const existing = yield* Effect.tryPromise(() => loadSearchSettings(database, userId));
+    let endpoint: string | null = existing?.endpoint ?? null;
+    if (provider === "searxng") {
+      const raw = isString(body.endpoint) ? body.endpoint.trim() : "";
+      if (!raw && !endpoint) return failure(400, "invalid_endpoint", "Enter a SearXNG URL.");
+      if (raw) {
+        const url = yield* Effect.tryPromise(() => assertPublicHttpUrl(raw));
+        endpoint = url.toString();
+      }
+    } else {
+      endpoint = null;
+      if (!apiKey && !existing?.key_ciphertext) return failure(400, "invalid_key", "Enter a search API key.");
+    }
+    const now = Date.now();
+    let ciphertext = existing?.key_ciphertext ?? null;
+    let iv = existing?.key_iv ?? null;
+    let suffix = existing?.key_last4 ?? null;
+    if (apiKey) {
+      const sealed = yield* Effect.tryPromise(() => encryptSearchKey(secret, apiKey));
+      ciphertext = sealed.ciphertext;
+      iv = sealed.iv;
+      suffix = last4(apiKey);
+    }
+    yield* Effect.tryPromise(() =>
+      queryRun(
+        database,
+        `INSERT INTO local_workspace_search_settings (user_id, provider, key_ciphertext, key_iv, key_last4, endpoint, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(user_id) DO UPDATE SET
+             provider = excluded.provider,
+             key_ciphertext = excluded.key_ciphertext,
+             key_iv = excluded.key_iv,
+             key_last4 = excluded.key_last4,
+             endpoint = excluded.endpoint,
+             updated_at = excluded.updated_at`,
+        userId,
+        provider,
+        ciphertext,
+        iv,
+        suffix,
+        endpoint,
+        now,
+      ),
+    );
+    return json(
+      publicSearchSettings({ provider, key_ciphertext: ciphertext, key_iv: iv, key_last4: suffix, endpoint }),
+    );
+  }
+
+  if (path === "v1/local/memories" && request.method === "GET") {
+    const url = new URL(request.url);
+    const agentFilter = url.searchParams.get("agentId");
+    const visible = yield* Effect.tryPromise(() => listVisibleAgents(database, userId));
+    const allowed = new Map(visible.map((agent) => [agent.id, agent.name]));
+    const rows = yield* Effect.tryPromise(() =>
+      queryAll<MemoryRow>(
+        database,
+        "SELECT id, user_id, agent_id, content, created_at FROM local_workspace_memories ORDER BY created_at DESC",
+      ),
+    );
+    const memories = rows
+      .filter((row) => allowed.has(row.agent_id) && (!agentFilter || row.agent_id === agentFilter))
+      .map((row) => publicMemory(row, allowed.get(row.agent_id) ?? null));
+    return json({ memories });
+  }
+
+  const memoryMatch = /^v1\/local\/memories\/([^/]+)$/u.exec(path);
+  if (memoryMatch && request.method === "DELETE") {
+    const memoryId = memoryMatch[1];
+    if (!memoryId) return failure(404, "not_found", "The memory was not found.");
+    const row = yield* Effect.tryPromise(() =>
+      queryFirst<MemoryRow>(
+        database,
+        "SELECT id, user_id, agent_id, content, created_at FROM local_workspace_memories WHERE id = ?",
+        decodeURIComponent(memoryId),
+      ),
+    );
+    if (!row) return failure(404, "not_found", "The memory was not found.");
+    const agent = yield* Effect.tryPromise(() => requireVisibleAgent(database, userId, row.agent_id));
+    if (!agent || !canEditAgent(isAdmin, userId, { userId: agent.user_id, scope: agent.scope })) {
+      return failure(403, "forbidden", "You cannot delete this memory.");
+    }
+    yield* Effect.tryPromise(() => queryRun(database, "DELETE FROM local_workspace_memories WHERE id = ?", row.id));
+    return json({ deleted: true });
   }
 
   return failure(404, "not_found", "This path was not found.");

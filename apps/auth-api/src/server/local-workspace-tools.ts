@@ -106,6 +106,10 @@ export interface WorkspaceToolContext {
   askDepth?: number;
   listAgents(): Promise<RosterAgent[]>;
   askAgent(agent: string, message: string): Promise<string>;
+  webSearch?(query: string): Promise<string>;
+  fetchUrl?(url: string): Promise<string>;
+  remember?(content: string): Promise<{ id: string; content: string }>;
+  recall?(query: string): Promise<{ id: string; content: string }[]>;
   callMcpTool?(name: string, input: DynamicRecord): Promise<string>;
 }
 
@@ -125,19 +129,30 @@ export function shortAgentDescription(instructions: string, max = 160): string {
   return `${line.slice(0, max - 1).trimEnd()}…`;
 }
 
-export function buildAgentSystemPrompt(agent: RosterAgent, others: readonly RosterAgent[]): string {
+export function buildAgentSystemPrompt(
+  agent: RosterAgent,
+  others: readonly RosterAgent[],
+  memories: readonly string[] = [],
+): string {
   const own = agent.instructions.trim() || `You are ${agent.name}.`;
   const lines = others.map((item) => `- ${item.name} (${item.scope}): ${shortAgentDescription(item.instructions)}`);
   const roster =
     lines.length > 0
       ? `Other agents on this workspace:\n${lines.join("\n")}`
       : "There are no other agents on this workspace yet.";
+  const memoryBlock =
+    memories.length > 0 ? `Memories you have saved:\n${memories.map((item) => `- ${item}`).join("\n")}` : "";
   return [
     `Your name is ${agent.name}. You are a ${agent.scope} agent.`,
     own,
     roster,
     "If someone asks about another agent, use this roster. You can also call list_agents or ask_agent to consult them.",
-  ].join("\n\n");
+    "Use web_search and fetch_url when you need current information from the public web.",
+    "Use remember to store lasting facts, and recall to look up saved memories.",
+    memoryBlock,
+  ]
+    .filter((block) => block.length > 0)
+    .join("\n\n");
 }
 
 export function resolveRosterAgent(query: string, agents: readonly RosterAgent[]): RosterAgent | null {
@@ -282,6 +297,26 @@ export const WORKSPACE_TOOLS: ToolDefinition[] = [
       ["agent", "message"],
     ),
   },
+  {
+    name: "web_search",
+    description: "Search the public web using the configured search provider (Brave, Tavily or SearXNG).",
+    parameters: objectSchema({ query: { type: "string" } }, ["query"]),
+  },
+  {
+    name: "fetch_url",
+    description: "Fetch a public http or https page and return its text. Private and local addresses are blocked.",
+    parameters: objectSchema({ url: { type: "string" } }, ["url"]),
+  },
+  {
+    name: "remember",
+    description: "Save a lasting fact to this agent's long-term memory.",
+    parameters: objectSchema({ content: { type: "string" } }, ["content"]),
+  },
+  {
+    name: "recall",
+    description: "Look up this agent's saved memories that match a query.",
+    parameters: objectSchema({ query: { type: "string" } }, ["query"]),
+  },
 ];
 
 export function emptyEffects(text: string): ToolEffects {
@@ -333,6 +368,10 @@ export async function dispatchWorkspaceTool(call: ToolCall, ctx: WorkspaceToolCo
     if (call.name === "create_schedule") return await toolCreateSchedule(call.input, ctx);
     if (call.name === "list_agents") return await toolListAgents(ctx);
     if (call.name === "ask_agent") return await toolAskAgent(call.input, ctx);
+    if (call.name === "web_search") return await toolWebSearch(call.input, ctx);
+    if (call.name === "fetch_url") return await toolFetchUrl(call.input, ctx);
+    if (call.name === "remember") return await toolRemember(call.input, ctx);
+    if (call.name === "recall") return await toolRecall(call.input, ctx);
     return emptyEffects(`Unknown tool: ${call.name}`);
   } catch (error) {
     const message = error instanceof Error && error.message ? error.message : "The tool failed.";
@@ -522,4 +561,35 @@ export function recordFromUnknown(value: unknown): DynamicRecord {
     }
   }
   return {};
+}
+
+async function toolWebSearch(input: DynamicRecord, ctx: WorkspaceToolContext): Promise<ToolEffects> {
+  const query = trimText(input.query, 500);
+  if (!query) return emptyEffects("Enter a search query.");
+  if (!ctx.webSearch) return emptyEffects("Web search is not configured.");
+  return emptyEffects(await ctx.webSearch(query));
+}
+
+async function toolFetchUrl(input: DynamicRecord, ctx: WorkspaceToolContext): Promise<ToolEffects> {
+  const url = trimText(input.url, 2000);
+  if (!url) return emptyEffects("Enter a URL.");
+  if (!ctx.fetchUrl) return emptyEffects("URL fetching is not available.");
+  return emptyEffects(await ctx.fetchUrl(url));
+}
+
+async function toolRemember(input: DynamicRecord, ctx: WorkspaceToolContext): Promise<ToolEffects> {
+  const content = trimText(input.content, 2000);
+  if (!content) return emptyEffects("Enter something to remember.");
+  if (!ctx.remember) return emptyEffects("Memory is not available for this agent.");
+  const saved = await ctx.remember(content);
+  return emptyEffects(`Remembered: ${saved.content}`);
+}
+
+async function toolRecall(input: DynamicRecord, ctx: WorkspaceToolContext): Promise<ToolEffects> {
+  const query = trimText(input.query, 500);
+  if (!query) return emptyEffects("Enter a memory query.");
+  if (!ctx.recall) return emptyEffects("Memory is not available for this agent.");
+  const memories = await ctx.recall(query);
+  if (memories.length === 0) return emptyEffects("No matching memories.");
+  return emptyEffects(memories.map((item) => `- ${item.content}`).join("\n"));
 }

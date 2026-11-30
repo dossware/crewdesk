@@ -28,18 +28,27 @@ function memoryContext(options?: { isAdmin?: boolean; askDepth?: number }): Work
     tasks: PublicTask[];
     files: PublicFile[];
     schedules: PublicSchedule[];
+    memories: { id: string; content: string }[];
+    searches: string[];
+    fetches: string[];
   };
 } {
   const groups: PublicGroup[] = [];
   const tasks: PublicTask[] = [];
   const files: PublicFile[] = [];
   const schedules: PublicSchedule[] = [];
+  const memories: { id: string; content: string }[] = [];
+  const searches: string[] = [];
+  const fetches: string[] = [];
   const store = {
     agents: [agent("a1", "Ash"), agent("a2", "Nyx"), agent("a3", "Helix", "shared")],
     groups,
     tasks,
     files,
     schedules,
+    memories,
+    searches,
+    fetches,
   };
   const ctx: WorkspaceToolContext & { store: typeof store } = {
     store,
@@ -143,6 +152,22 @@ function memoryContext(options?: { isAdmin?: boolean; askDepth?: number }): Work
     },
     async askAgent(agent, message) {
       return `${agent} heard: ${message}`;
+    },
+    async webSearch(query) {
+      store.searches.push(query);
+      return `1. Result for ${query}\nhttps://example.com`;
+    },
+    async fetchUrl(url) {
+      store.fetches.push(url);
+      return `Fetched ${url}`;
+    },
+    async remember(content) {
+      const saved = { id: `mem-${store.memories.length + 1}`, content };
+      store.memories.push(saved);
+      return saved;
+    },
+    async recall(query) {
+      return store.memories.filter((item) => item.content.toLowerCase().includes(query.toLowerCase()));
     },
     async callMcpTool(name) {
       return `mcp-result:${name}`;
@@ -295,5 +320,37 @@ describe("agent roster and consultation", () => {
       ctx,
     );
     expect(missing.text).toMatch(/not found/i);
+  });
+});
+
+describe("search, fetch and memory tools", () => {
+  it("searches the web, fetches a URL, and remembers facts", async () => {
+    const ctx = memoryContext();
+    const search = await dispatchWorkspaceTool(
+      { id: "s1", name: "web_search", input: { query: "openbot workspace" } },
+      ctx,
+    );
+    expect(search.text).toContain("https://example.com");
+    expect(ctx.store.searches).toEqual(["openbot workspace"]);
+    const fetched = await dispatchWorkspaceTool(
+      { id: "s2", name: "fetch_url", input: { url: "https://example.com/docs" } },
+      ctx,
+    );
+    expect(fetched.text).toContain("https://example.com/docs");
+    const remembered = await dispatchWorkspaceTool(
+      { id: "s3", name: "remember", input: { content: "The user's favorite color is gold." } },
+      ctx,
+    );
+    expect(remembered.text).toContain("favorite color is gold");
+    const recalled = await dispatchWorkspaceTool({ id: "s4", name: "recall", input: { query: "color" } }, ctx);
+    expect(recalled.text).toContain("favorite color is gold");
+  });
+
+  it("injects saved memories into the system prompt", () => {
+    const ash: RosterAgent = { id: "a1", name: "Ash", scope: "personal", instructions: "Be helpful." };
+    const prompt = buildAgentSystemPrompt(ash, [], ["The user's favorite color is gold."]);
+    expect(prompt).toContain("Memories you have saved:");
+    expect(prompt).toContain("The user's favorite color is gold.");
+    expect(prompt).toContain("web_search");
   });
 });

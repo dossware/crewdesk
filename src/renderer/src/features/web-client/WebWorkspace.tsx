@@ -407,6 +407,7 @@ import { createWebFileSaver } from "./web-file-download";
 import { webGitHubConnectorPort } from "./web-github-connector";
 import { createWebHostedServers } from "./web-hosted-server-state";
 import { createWebInstanceTransferCalls } from "./web-instance-transfer";
+import { createLocalScheduleSource, createLocalStorageUsage, createLocalTasksSource } from "./web-local-sources";
 import { webMachineCalls } from "./web-machine-calls";
 import { createWebAgentTemplateCalls, createWebMarketplaceCalls } from "./web-marketplace";
 import { webHostMessaging } from "./web-messaging-connector";
@@ -435,7 +436,7 @@ const CONNECTING_STATUS: AgentStatus = {
   message: null,
   fullAccess: true,
 };
-const WEB_APP_INFO: AppInfo = { name: "OpenBot", version: "web", platform: "darwin", variant: "production" };
+const WEB_APP_INFO: AppInfo = { name: "Agents", version: "web", platform: "darwin", variant: "production" };
 const PHONE_QUERY = "(max-width: 720px)";
 const QUEUE_EDIT_ACCOUNT_KEY = "openbot.web.queue-edit-account";
 const SEARCH_ROUTINE_REQUESTS = 4;
@@ -489,6 +490,7 @@ type WebWorkspaceProps = {
   onChangeLanguage: (language: AppLanguage) => void;
   appearance: AppAppearance;
   onChangeAppearance: (appearance: AppAppearance) => void;
+  selfHosted?: boolean;
 };
 
 const WebAccountSettings = lazy(() => import("./WebAccountSettings"));
@@ -1366,8 +1368,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     if (!mounts || page() !== (kind === "personal" ? "settings" : "server-settings")) return undefined;
     return mounts;
   }
-  const scheduleSource = webScheduleSource(workspace, hostRequest);
-  const tasksSource = webTasksSource(workspace, hostRequest);
+  const selfHosted = props.selfHosted === true;
+  const scheduleSource = selfHosted
+    ? createLocalScheduleSource(props.accountFetch)
+    : webScheduleSource(workspace, hostRequest);
+  const tasksSource = selfHosted ? createLocalTasksSource(props.accountFetch) : webTasksSource(workspace, hostRequest);
+  const localStorage = selfHosted ? createLocalStorageUsage(props.accountFetch) : null;
   const tasksSupported = () => workspace.state.capabilities.includes(AGENT_TASKS_CAPABILITY);
   createEffect(
     () => tasksOpen() && workspace.state.status === "online" && !tasksSupported(),
@@ -1693,9 +1699,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       }),
     storage: {
       getMachineMetrics: machineCalls.storage.getMachineMetrics,
-      getLibraryFolders: machineCalls.storage.getLibraryFolders,
+      getLibraryFolders: localStorage
+        ? async () => ({ revision: 0, folders: [], placement: {} })
+        : machineCalls.storage.getLibraryFolders,
       changeLibraryFolders: machineCalls.storage.changeLibraryFolders,
       getUsage: async (input, serverId) => {
+        if (localStorage) return localStorage.getUsage();
         if (input.scope === "channel" && !workspace.state.capabilities.includes(STORAGE_CHANNEL_CAPABILITY))
           return null;
         const usage = await runTeamEffect(
@@ -1704,10 +1713,18 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         return { ...usage, files: usage.files.map((file) => ({ ...file, previewUrl: null })) };
       },
       deleteFile: (input, serverId) =>
-        runTeamEffect(deleteStoredFile(hostRequest(serverId), input).pipe(Effect.mapError((error) => error.cause))),
+        localStorage
+          ? localStorage.deleteFile(input.fileId)
+          : runTeamEffect(deleteStoredFile(hostRequest(serverId), input).pipe(Effect.mapError((error) => error.cause))),
       clear: (input, serverId) =>
-        runTeamEffect(clearStorage(hostRequest(serverId), input).pipe(Effect.mapError((error) => error.cause))),
+        localStorage
+          ? localStorage.clear()
+          : runTeamEffect(clearStorage(hostRequest(serverId), input).pipe(Effect.mapError((error) => error.cause))),
       openFile: async (input, serverId) => {
+        if (localStorage) {
+          saveFile(await localStorage.download(input.fileId));
+          return;
+        }
         hostRequest(serverId);
         saveFile(await workspace.runtime.download(input.fileId));
       },
@@ -3093,8 +3110,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         busy={workspace.state.status === "connecting" || !workspace.state.host}
         onRetry={() => void workspace.run(workspace.reconnect)}
         onWaitedLong={cover ? setLoadingWaitedLong : undefined}
-        onManage={() => setBillingOpen(true)}
-        upsell={offlineUpsell()}
+        onManage={selfHosted ? undefined : () => setBillingOpen(true)}
+        upsell={selfHosted ? undefined : offlineUpsell()}
       />
     );
   };
@@ -3127,8 +3144,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               current={railPage()}
               pinned={layout.railPinned()}
               onPinChange={layout.setRailPinned}
-              creditModels={creditModels()}
-              usageRows={usageRows()}
+              creditModels={selfHosted ? undefined : creditModels()}
+              usageRows={selfHosted ? [] : usageRows()}
               onAgents={showAgentsPage}
               onTasks={
                 tasksSupported()
@@ -3142,48 +3159,60 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                 const id = server()?.id;
                 if (id) void openHostPage(id, "schedule", button);
               }}
-              onWorkflows={workflowsRailAction()}
-              onPreloadWorkflows={() => void WorkflowsCanvas.preload()}
+              onWorkflows={selfHosted ? undefined : workflowsRailAction()}
+              onPreloadWorkflows={selfHosted ? undefined : () => void WorkflowsCanvas.preload()}
               onLibrary={libraryRailAction()}
               onProviders={providersRailAction()}
               onCrm={crmRailAction()}
               onCrmConnectors={crmConnectorsAction()}
-              onUsage={(button) => {
-                const id = server()?.id;
-                if (id) void openHostPage(id, "usage", button);
-              }}
-              mediaCredits={mediaCredits()}
-              onMediaCredits={(provider) => {
-                setSuggestedApp({ appId: provider, connect: false });
-                openMarketplace();
-              }}
-              onCredits={creditsRailAction()}
-              creditBalance={creditWallet()?.balance}
-              creditWelcome={creditWallet()?.welcome}
-              creditWalletName={creditWallet()?.name}
-              onCreditMove={creditMoveAction()}
-              onCreditPrices={() => openCreditPrices(openWebLink)}
-              creditAgents={creditAgents.agents()}
-              onCreditAgentsChange={creditAgents.change()}
-              creditAsk={creditAgents.ask()}
-              onCreditAskChange={creditAgents.changeAsk()}
-              hiddenItems={layout.railHidden()}
+              onUsage={
+                selfHosted
+                  ? undefined
+                  : (button) => {
+                      const id = server()?.id;
+                      if (id) void openHostPage(id, "usage", button);
+                    }
+              }
+              mediaCredits={selfHosted ? undefined : mediaCredits()}
+              onMediaCredits={
+                selfHosted
+                  ? undefined
+                  : (provider) => {
+                      setSuggestedApp({ appId: provider, connect: false });
+                      openMarketplace();
+                    }
+              }
+              onCredits={selfHosted ? undefined : creditsRailAction()}
+              creditBalance={selfHosted ? undefined : creditWallet()?.balance}
+              creditWelcome={selfHosted ? undefined : creditWallet()?.welcome}
+              creditWalletName={selfHosted ? undefined : creditWallet()?.name}
+              onCreditMove={selfHosted ? undefined : creditMoveAction()}
+              onCreditPrices={selfHosted ? undefined : () => openCreditPrices(openWebLink)}
+              creditAgents={selfHosted ? undefined : creditAgents.agents()}
+              onCreditAgentsChange={selfHosted ? undefined : creditAgents.change()}
+              creditAsk={selfHosted ? undefined : creditAgents.ask()}
+              onCreditAskChange={selfHosted ? undefined : creditAgents.changeAsk()}
+              hiddenItems={
+                selfHosted ? ["credits", "marketplace", "help", ...layout.railHidden()] : layout.railHidden()
+              }
               onHiddenChange={layout.setRailHidden}
-              onMarketplace={ENABLED_MARKETPLACE && workspace.state.status === "online" ? openMarketplace : undefined}
+              onMarketplace={
+                selfHosted || !ENABLED_MARKETPLACE || workspace.state.status !== "online" ? undefined : openMarketplace
+              }
               onSettings={openAccountSettings}
               server={
                 <>
                   <ServerMenu
                     rail
-                    serverName={workspace.state.host?.name ?? "OpenBot"}
+                    serverName={workspace.state.host?.name ?? "This server"}
                     servers={shownServers()}
                     hiddenServers={hiddenServers()}
                     view={layout.serverView()}
                     onViewChange={layout.setServerView}
                     onSelect={selectServer}
-                    onAdd={() => hostedServers.openAddServer("server_rail")}
-                    addCreatesServer={hostedServers.available()}
-                    credits={creditsMenu()}
+                    onAdd={selfHosted ? undefined : () => hostedServers.openAddServer("server_rail")}
+                    addCreatesServer={selfHosted ? false : hostedServers.available()}
+                    credits={selfHosted ? undefined : creditsMenu()}
                     {...serverActionCallbacks}
                   />
                   <Show when={movingCredits() ? creditWallet()?.movable : null}>
@@ -3212,7 +3241,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               data-web-mobile-pane={mobilePane()}
               compact={compact()}
               blockedServer={blockedServer()}
-              paywall={paywall}
+              paywall={selfHosted ? undefined : paywall}
               planDeletesAt={hostedServers.planDeletesAt}
               onRenewPlan={hostedServers.renewPlan}
               initialLoading={hostOffline()}
@@ -3480,8 +3509,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       hiddenServers={hiddenServers()}
                       onSelect={selectServer}
                       onReorder={reorderShownServers}
-                      onAdd={() => hostedServers.openAddServer("server_rail")}
-                      addCreatesServer={hostedServers.available()}
+                      onAdd={selfHosted ? undefined : () => hostedServers.openAddServer("server_rail")}
+                      addCreatesServer={selfHosted ? false : hostedServers.available()}
                       {...serverActionCallbacks}
                     />
                   </Show>
@@ -3519,7 +3548,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                             !pausedAgentIds().has(agent.id) && (workspace.state.reads[agent.id]?.unreadCount ?? 0) > 0,
                         ) || channels.hasUnread()
                       }
-                      serverName={workspace.state.host?.name ?? "OpenBot"}
+                      serverName={workspace.state.host?.name ?? "This server"}
                       serverUpdate={(() => {
                         const id = server()?.id;
                         const badge = id ? serverUpdateBadge(id) : null;
@@ -3531,9 +3560,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         view: layout.serverView(),
                         onViewChange: layout.setServerView,
                         onSelect: selectServer,
-                        onAdd: () => hostedServers.openAddServer("server_rail"),
-                        addCreatesServer: hostedServers.available(),
-                        credits: creditsMenu(),
+                        onAdd: selfHosted ? undefined : () => hostedServers.openAddServer("server_rail"),
+                        addCreatesServer: selfHosted ? false : hostedServers.available(),
+                        credits: selfHosted ? undefined : creditsMenu(),
                         ...serverActionCallbacks,
                       }}
                       agents={workspace.profiles()}
@@ -3595,7 +3624,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       duplicatingAgentIds={new Set(workspace.state.duplicatingAgentIds)}
                       onDuplicateAgent={workspace.duplicateAgent}
                       deleteSupported={agentDeleteAllowed()}
-                      marketplaceSupported={workspace.state.status === "online"}
+                      marketplaceSupported={!selfHosted && workspace.state.status === "online"}
                       onDeleteAgent={workspace.deleteAgent}
                       userHiddenAgents={workspace.state.userHiddenAgents}
                       userHiddenAgentsWork={hiddenAgentsWork()}
@@ -3616,7 +3645,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                             members={workspace.state.presence?.members ?? []}
                             onOpenStorage={(serverId) => void openServerSettings(serverId, null, "storage")}
                           />
-                          <Show when={!alertCards.shown() && !communityCard.dismissed()}>
+                          <Show when={!selfHosted && !alertCards.shown() && !communityCard.dismissed()}>
                             <SidebarCommunityCard
                               onJoinDiscord={() => void openWebDestination("discord")}
                               onFollowX={() => void openWebDestination("x")}
@@ -3644,52 +3673,54 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               after={
                 <>
                   <ServerUpdateDialogHost hosts={workspace.hostViews()} />
-                  <ServerPlanReminder
-                    servers={servers()}
-                    planDeletesAt={hostedServers.planDeletesAt}
-                    onRenew={hostedServers.renewPlan}
-                  />
-                  <HostedServerUpsell
-                    accountId={props.accountId}
-                    canOffer={
-                      hostedServers.available() &&
-                      hostedServers.loaded() &&
-                      !hostedServers.ownsHostedServer() &&
-                      server()?.role === "owner" &&
-                      server()?.hosted !== true
-                    }
-                    serverId={server()?.id ?? ""}
-                    host={{ name: server()?.name ?? "" }}
-                    busy={(agentId) => Boolean(workspace.state.conversations[agentId]?.page?.activeTurnId)}
-                    openPlans={() => hostedServers.openAddServer("upsell")}
-                    track={(action, entryPoint) =>
-                      desktopAnalytics.track("hosted_server_upsell", { action, entry_point: entryPoint })
-                    }
-                  />
-                  <AddServerOverlay
-                    open={hostedServers.addServer() !== null}
-                    entryPoint={hostedServers.addServer()?.entryPoint}
-                    order={hostedServers.addServer()?.order}
-                    calls={hostedServers.calls}
-                    servers={servers()}
-                    onRefreshServers={workspace.retryHosts}
-                    resume={hostedServers.addServer()?.resume}
-                    license={licenseCalls}
-                    billingDetails={billingCalls}
-                    onOpenUrl={(url) => window.open(url, "_blank", "noopener")}
-                    onClose={hostedServers.closeAddServer}
-                    onOpenServer={(serverId) => {
-                      hostedServers.closeAddServer();
-                      setBillingOpen(false);
-                      selectServer(serverId);
-                    }}
-                    onContactUs={() => window.location.assign(HOSTED_SERVER_CONTACT_URL)}
-                    onJoinWithInvite={() => {
-                      hostedServers.closeAddServer();
-                      setJoinOpen(true);
-                    }}
-                    onManageServers={() => setBillingOpen(true)}
-                  />
+                  <Show when={!selfHosted}>
+                    <ServerPlanReminder
+                      servers={servers()}
+                      planDeletesAt={hostedServers.planDeletesAt}
+                      onRenew={hostedServers.renewPlan}
+                    />
+                    <HostedServerUpsell
+                      accountId={props.accountId}
+                      canOffer={
+                        hostedServers.available() &&
+                        hostedServers.loaded() &&
+                        !hostedServers.ownsHostedServer() &&
+                        server()?.role === "owner" &&
+                        server()?.hosted !== true
+                      }
+                      serverId={server()?.id ?? ""}
+                      host={{ name: server()?.name ?? "" }}
+                      busy={(agentId) => Boolean(workspace.state.conversations[agentId]?.page?.activeTurnId)}
+                      openPlans={() => hostedServers.openAddServer("upsell")}
+                      track={(action, entryPoint) =>
+                        desktopAnalytics.track("hosted_server_upsell", { action, entry_point: entryPoint })
+                      }
+                    />
+                    <AddServerOverlay
+                      open={hostedServers.addServer() !== null}
+                      entryPoint={hostedServers.addServer()?.entryPoint}
+                      order={hostedServers.addServer()?.order}
+                      calls={hostedServers.calls}
+                      servers={servers()}
+                      onRefreshServers={workspace.retryHosts}
+                      resume={hostedServers.addServer()?.resume}
+                      license={licenseCalls}
+                      billingDetails={billingCalls}
+                      onOpenUrl={(url) => window.open(url, "_blank", "noopener")}
+                      onClose={hostedServers.closeAddServer}
+                      onOpenServer={(serverId) => {
+                        hostedServers.closeAddServer();
+                        setBillingOpen(false);
+                        selectServer(serverId);
+                      }}
+                      onContactUs={() => window.location.assign(HOSTED_SERVER_CONTACT_URL)}
+                      onJoinWithInvite={() => {
+                        hostedServers.closeAddServer();
+                        setJoinOpen(true);
+                      }}
+                      onManageServers={() => setBillingOpen(true)}
+                    />
+                  </Show>
                   <Show when={workspace.runtime.ownerTransfers}>
                     {(transfers) => (
                       <OwnerTransferPrompt
@@ -3730,7 +3761,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         onChangeLanguage={props.onChangeLanguage}
                         appearance={props.appearance}
                         onChangeAppearance={props.onChangeAppearance}
-                        onOpenBilling={() => setBillingOpen(true)}
+                        onOpenBilling={selfHosted ? undefined : () => setBillingOpen(true)}
+                        languages={selfHosted ? ["system", "en", "th"] : undefined}
+                        hideReferral={selfHosted}
                         referral={referralCalls}
                         onSignOut={signOut}
                         notifications={notificationSettings}
@@ -3879,44 +3912,46 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     onRestart={restartHost}
                     restoreFocusTarget={restartRequest()?.trigger}
                   />
-                  <BillingDialog
-                    open={billingOpen()}
-                    onOpenChange={(open) => {
-                      setBillingOpen(open);
-                      if (!open) setLicenseStart(null);
-                    }}
-                    store={billing}
-                    hostedServers={billingHostedServers}
-                    license={
-                      <LicenseSection
-                        store={license}
-                        onManagePayment={() => void billing.openPortal({ flow: "manage" })}
-                        onContactUs={licenseContactUs(() => window.location.assign(HOSTED_SERVER_CONTACT_URL))}
-                        startBuying={licenseStart() !== null}
-                        startOrder={licenseStart()?.order ?? undefined}
-                        billingDetails={billingCalls}
-                      />
-                    }
-                    credits={
-                      <>
-                        <CreditsSection
-                          store={credits}
-                          onBuy={(serverId) => {
-                            setBillingOpen(false);
-                            openCredits(serverId);
-                          }}
+                  <Show when={!selfHosted}>
+                    <BillingDialog
+                      open={billingOpen()}
+                      onOpenChange={(open) => {
+                        setBillingOpen(open);
+                        if (!open) setLicenseStart(null);
+                      }}
+                      store={billing}
+                      hostedServers={billingHostedServers}
+                      license={
+                        <LicenseSection
+                          store={license}
+                          onManagePayment={() => void billing.openPortal({ flow: "manage" })}
+                          onContactUs={licenseContactUs(() => window.location.assign(HOSTED_SERVER_CONTACT_URL))}
+                          startBuying={licenseStart() !== null}
+                          startOrder={licenseStart()?.order ?? undefined}
+                          billingDetails={billingCalls}
                         />
-                        <CreditActivitySection store={credits} />
-                      </>
-                    }
-                  />
-                  <ServerUpgradeOffer
-                    billing={billingCalls}
-                    card={alertCards.storageCard.card()}
-                    server={server()}
-                    blocked={serverSettings.state.open || billingOpen() || accountSettingsOpen()}
-                    onFreeUpSpace={(serverId) => void openServerSettings(serverId, null, "storage")}
-                  />
+                      }
+                      credits={
+                        <>
+                          <CreditsSection
+                            store={credits}
+                            onBuy={(serverId) => {
+                              setBillingOpen(false);
+                              openCredits(serverId);
+                            }}
+                          />
+                          <CreditActivitySection store={credits} />
+                        </>
+                      }
+                    />
+                    <ServerUpgradeOffer
+                      billing={billingCalls}
+                      card={alertCards.storageCard.card()}
+                      server={server()}
+                      blocked={serverSettings.state.open || billingOpen() || accountSettingsOpen()}
+                      onFreeUpSpace={(serverId) => void openServerSettings(serverId, null, "storage")}
+                    />
+                  </Show>
                   <ChannelCreateOverlay />
                   <GlobalSearchOverlay
                     open={searchOpen()}

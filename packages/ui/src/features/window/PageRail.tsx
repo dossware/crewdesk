@@ -520,7 +520,7 @@ export interface PageRailProps {
   onPreloadWorkflows?: (() => void) | undefined;
   onTasks?: ((button: HTMLElement) => void) | undefined;
   onSchedule?: ((button: HTMLElement) => void) | undefined;
-  onUsage: (button: HTMLElement) => void;
+  onUsage?: ((button: HTMLElement) => void) | undefined;
   onLibrary?: ((button: HTMLElement) => void) | undefined;
   onProviders?: ((button: HTMLElement) => void) | undefined;
   onCrm?: ((button: HTMLElement) => void) | undefined;
@@ -756,7 +756,9 @@ export function PageRail(props: PageRailProps) {
         open: onSchedule,
       });
     }
-    list.push({ id: "usage", label: t("app.rail.usage"), icon: ChartArea, open: props.onUsage });
+    if (props.onUsage) {
+      list.push({ id: "usage", label: t("app.rail.usage"), icon: ChartArea, open: props.onUsage });
+    }
     const onLibrary = props.onLibrary;
     if (onLibrary) {
       list.push({ id: "library", label: t("app.rail.library"), icon: GalleryVerticalEnd, open: onLibrary });
@@ -836,17 +838,28 @@ export function PageRail(props: PageRailProps) {
               endGroup = element;
             }}
           >
-            <For each={ringLayout().shown} keyed={(ring) => accountUsageRowKey(ring.row)}>
-              {(ring) => (
-                <UsageRings row={ring().row} shared={ring().shared} accounts={ring().accounts} onOpen={props.onUsage} />
+            <Show when={props.onUsage}>
+              {(onUsage) => (
+                <>
+                  <For each={ringLayout().shown} keyed={(ring) => accountUsageRowKey(ring.row)}>
+                    {(ring) => (
+                      <UsageRings
+                        row={ring().row}
+                        shared={ring().shared}
+                        accounts={ring().accounts}
+                        onOpen={onUsage()}
+                      />
+                    )}
+                  </For>
+                  <Show when={ringLayout().more.length > 0}>
+                    <MoreUsageRings rings={ringLayout().more} onOpen={onUsage()} />
+                  </Show>
+                  <For each={props.customAgentUsage ?? []} keyed={(row) => row.id}>
+                    {(row) => <CustomAgentUsageButton row={row()} onOpen={onUsage()} />}
+                  </For>
+                </>
               )}
-            </For>
-            <Show when={ringLayout().more.length > 0}>
-              <MoreUsageRings rings={ringLayout().more} onOpen={props.onUsage} />
             </Show>
-            <For each={props.customAgentUsage ?? []} keyed={(row) => row.id}>
-              {(row) => <CustomAgentUsageButton row={row()} onOpen={props.onUsage} />}
-            </For>
             <For each={props.mediaCredits ?? []} keyed={(row) => row.key}>
               {(row) => <MediaCreditsButton row={row()} onOpen={() => props.onMediaCredits?.(row().provider)} />}
             </For>

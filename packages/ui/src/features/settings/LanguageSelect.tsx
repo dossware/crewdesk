@@ -15,16 +15,18 @@ export interface LanguageSelectProps {
   onChange: (value: AppLanguage) => void;
   disabled?: boolean | undefined;
   mount?: HTMLElement | undefined;
+  languages?: readonly AppLanguage[] | undefined;
 }
 
 export function LanguageSelect(props: LanguageSelectProps): JSX.Element {
   const { t } = useText();
   const label = (option: AppLanguageOption) => (option.id === "system" ? t("settings.language.system") : option.label);
+  const allowed = props.languages ? options.filter((option) => props.languages?.includes(option.id)) : options;
 
   return (
     <Select<AppLanguageOption>
       class="settings-modal-select"
-      options={options}
+      options={allowed}
       optionValue="id"
       optionTextValue={label}
       value={appLanguageOption(props.value)}

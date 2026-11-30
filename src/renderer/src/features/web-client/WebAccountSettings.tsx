@@ -96,10 +96,12 @@ export interface WebAccountSettingsProps {
   liveVoiceAccount?: LiveVoiceAccountChoice | undefined;
   language: AppLanguage;
   onChangeLanguage: (language: AppLanguage) => void;
+  languages?: readonly AppLanguage[] | undefined;
   appearance: AppAppearance;
   onChangeAppearance: (appearance: AppAppearance) => void;
-  onOpenBilling: () => void;
+  onOpenBilling?: () => void;
   referral: ReferralCalls;
+  hideReferral?: boolean | undefined;
   onSignOut: () => Promise<void>;
   notifications: WebNotificationSettings;
   notificationFocusRequest?: { serverId: string; nonce: number } | null | undefined;
@@ -149,7 +151,7 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
   );
   const referral = createReferralStore(
     () => props.referral,
-    () => props.open && activeTab() === "referral",
+    () => Boolean(props.referral) && !props.hideReferral && props.open && activeTab() === "referral",
   );
   const navItem = () => TAB_ITEMS[activeTab()];
   createEffect(
@@ -187,7 +189,7 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
         sidebar={
           <>
             <Tabs.List class="settings-modal-nav" aria-label={t("settings.sections.label")}>
-              {TABS.map((tab) => {
+              {(props.hideReferral ? TABS.filter((tab) => tab !== "referral") : TABS).map((tab) => {
                 const item = TAB_ITEMS[tab];
                 const NavIcon = item.icon;
                 return (
@@ -202,20 +204,24 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
                 );
               })}
             </Tabs.List>
-            <div class="settings-modal-nav">
-              <Button
-                variant="ghost"
-                type="button"
-                class="settings-modal-nav-item"
-                onClick={() => {
-                  props.onOpenChange(false);
-                  props.onOpenBilling();
-                }}
-              >
-                <CreditCard aria-hidden="true" />
-                <span>{t("account.menu.billing")}</span>
-              </Button>
-            </div>
+            <Show when={props.onOpenBilling}>
+              {(openBilling) => (
+                <div class="settings-modal-nav">
+                  <Button
+                    variant="ghost"
+                    type="button"
+                    class="settings-modal-nav-item"
+                    onClick={() => {
+                      props.onOpenChange(false);
+                      openBilling()();
+                    }}
+                  >
+                    <CreditCard aria-hidden="true" />
+                    <span>{t("account.menu.billing")}</span>
+                  </Button>
+                </div>
+              )}
+            </Show>
           </>
         }
       >
@@ -233,9 +239,11 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
           <SettingsKeyboardTab />
         </Tabs.Content>
 
-        <Tabs.Content value="referral" class="settings-modal-tab-panel" data-tab="referral">
-          <ReferralPanel store={referral} available />
-        </Tabs.Content>
+        <Show when={!props.hideReferral}>
+          <Tabs.Content value="referral" class="settings-modal-tab-panel" data-tab="referral">
+            <ReferralPanel store={referral} available />
+          </Tabs.Content>
+        </Show>
 
         <Tabs.Content value="preferences" class="settings-modal-tab-panel" data-tab="preferences">
           <SettingsSection title={t("settings.appBehavior.title")}>
@@ -286,6 +294,7 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
                 </ItemContent>
                 <ItemActions>
                   <LanguageSelect
+                    languages={props.languages}
                     value={props.language}
                     onChange={props.onChangeLanguage}
                     {...(modalElement ? { mount: modalElement } : {})}

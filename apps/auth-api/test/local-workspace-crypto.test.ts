@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { decryptApiKey, decryptMcpAuth, encryptApiKey, encryptMcpAuth } from "../src/server/local-workspace-crypto";
+import {
+  decryptApiKey,
+  decryptMcpAuth,
+  decryptSearchKey,
+  encryptApiKey,
+  encryptMcpAuth,
+  encryptSearchKey,
+} from "../src/server/local-workspace-crypto";
 
 describe("local workspace key encryption", () => {
   it("round-trips an API key and never stores the plaintext", async () => {
@@ -22,6 +29,16 @@ describe("MCP auth encryption", () => {
     const sealed = await encryptMcpAuth("workspace-secret", token);
     expect(sealed.ciphertext).not.toContain(token);
     expect(await decryptMcpAuth("workspace-secret", sealed.ciphertext, sealed.iv)).toBe(token);
+    await expect(decryptApiKey("workspace-secret", sealed.ciphertext, sealed.iv)).rejects.toThrow();
+  });
+});
+
+describe("search key encryption", () => {
+  it("round-trips a search key and does not decrypt with the API-key key", async () => {
+    const token = "brave-secret-key";
+    const sealed = await encryptSearchKey("workspace-secret", token);
+    expect(sealed.ciphertext).not.toContain(token);
+    expect(await decryptSearchKey("workspace-secret", sealed.ciphertext, sealed.iv)).toBe(token);
     await expect(decryptApiKey("workspace-secret", sealed.ciphertext, sealed.iv)).rejects.toThrow();
   });
 });

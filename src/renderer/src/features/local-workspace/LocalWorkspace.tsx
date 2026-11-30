@@ -32,6 +32,7 @@ import {
   type LocalFile,
   type LocalGroup,
   type LocalMcpServer,
+  type LocalMemory,
   type LocalMessage,
   type LocalProvider,
   type LocalSchedule,
@@ -39,6 +40,8 @@ import {
   type LocalTask,
   LocalWorkspaceError,
   type McpTransport,
+  SEARCH_PROVIDERS,
+  type SearchProvider,
 } from "./local-workspace-api";
 import "./local-workspace.css";
 
@@ -127,6 +130,17 @@ interface Copy {
   addSchedule: string;
   scheduleAdded: string;
   defaultTimezone: string;
+  search: string;
+  searchBody: string;
+  searchProvider: string;
+  searchKey: string;
+  searchEndpoint: string;
+  searchSaved: string;
+  searchSavedToast: string;
+  memories: string;
+  memoriesBody: string;
+  emptyMemories: string;
+  deleteMemory: string;
 }
 
 const COPY: Record<"en" | "th", Copy> = {
@@ -218,6 +232,18 @@ const COPY: Record<"en" | "th", Copy> = {
     addSchedule: "Add schedule",
     scheduleAdded: "Schedule added",
     defaultTimezone: "Asia/Bangkok",
+    search: "Search",
+    searchBody:
+      "Choose Brave, Tavily or SearXNG so agents can search the web. Keys are encrypted on this server and never shown again in full.",
+    searchProvider: "Search provider",
+    searchKey: "Search API key",
+    searchEndpoint: "SearXNG URL",
+    searchSaved: "A search key is saved, ending in",
+    searchSavedToast: "Search settings saved",
+    memories: "Memories",
+    memoriesBody: "Long-term memories saved by each agent. Delete any that should no longer be kept.",
+    emptyMemories: "No memories yet",
+    deleteMemory: "Delete",
   },
   th: {
     agents: "เอเจนต์",
@@ -304,6 +330,17 @@ const COPY: Record<"en" | "th", Copy> = {
     addSchedule: "เพิ่มตาราง",
     scheduleAdded: "เพิ่มตารางแล้ว",
     defaultTimezone: "Asia/Bangkok",
+    search: "ค้นหา",
+    searchBody: "เลือก Brave, Tavily หรือ SearXNG เพื่อให้เอเจนต์ค้นเว็บได้ คีย์ถูกเข้ารหัสบนเซิร์ฟเวอร์นี้ และจะไม่แสดงทั้งหมดอีก",
+    searchProvider: "ผู้ให้บริการค้นหา",
+    searchKey: "คีย์ API สำหรับค้นหา",
+    searchEndpoint: "URL ของ SearXNG",
+    searchSaved: "มีคีย์ค้นหาที่บันทึกไว้ ลงท้ายด้วย",
+    searchSavedToast: "บันทึกการค้นหาแล้ว",
+    memories: "ความจำ",
+    memoriesBody: "ความจำระยะยาวที่แต่ละเอเจนต์บันทึกไว้ ลบรายการที่ไม่ต้องการเก็บต่อ",
+    emptyMemories: "ยังไม่มีความจำ",
+    deleteMemory: "ลบ",
   },
 };
 
@@ -312,6 +349,11 @@ const PROVIDER_LABELS: Record<LocalProvider, string> = {
   anthropic: "Anthropic",
   openai: "OpenAI",
   gemini: "Gemini",
+};
+const SEARCH_LABELS: Record<SearchProvider, string> = {
+  brave: "Brave",
+  tavily: "Tavily",
+  searxng: "SearXNG",
 };
 const LANGUAGES = [
   { id: "en", label: "English" },
@@ -381,6 +423,7 @@ export function LocalWorkspace(props: {
   const [files, setFiles] = createSignal<LocalFile[]>([]);
   const [schedules, setSchedules] = createSignal<LocalSchedule[]>([]);
   const [mcpServers, setMcpServers] = createSignal<LocalMcpServer[]>([]);
+  const [memories, setMemories] = createSignal<LocalMemory[]>([]);
   const [agentId, setAgentId] = createSignal<string | null>(null);
   const [groupId, setGroupId] = createSignal<string | null>(null);
   const [conversationId, setConversationId] = createSignal<string | null>(null);
@@ -417,6 +460,9 @@ export function LocalWorkspace(props: {
   const [schedulePrompt, setSchedulePrompt] = createSignal("");
   const [scheduleHour, setScheduleHour] = createSignal(8);
   const [scheduleMinute, setScheduleMinute] = createSignal(0);
+  const [searchProvider, setSearchProvider] = createSignal<SearchProvider>("brave");
+  const [searchKey, setSearchKey] = createSignal("");
+  const [searchEndpoint, setSearchEndpoint] = createSignal("");
   const newLook = () => ({ style: newStyle(), color: newColor(), shape: newShape() });
   let transcript: HTMLDivElement | undefined;
   let composer: HTMLTextAreaElement | undefined;
@@ -449,19 +495,31 @@ export function LocalWorkspace(props: {
   }
 
   async function refresh(selectAgentId?: string | null, selectGroupId?: string | null) {
-    const [nextSettings, nextAgents, nextGroups, nextConversations, nextTasks, nextFiles, nextSchedules, nextMcp] =
-      await Promise.all([
-        api.getSettings(),
-        api.listAgents(),
-        api.listGroups(),
-        api.listConversations(),
-        api.listTasks(),
-        api.listFiles(),
-        api.listSchedules(),
-        api.listMcpServers(),
-      ]);
+    const [
+      nextSettings,
+      nextAgents,
+      nextGroups,
+      nextConversations,
+      nextTasks,
+      nextFiles,
+      nextSchedules,
+      nextMcp,
+      nextMemories,
+    ] = await Promise.all([
+      api.getSettings(),
+      api.listAgents(),
+      api.listGroups(),
+      api.listConversations(),
+      api.listTasks(),
+      api.listFiles(),
+      api.listSchedules(),
+      api.listMcpServers(),
+      api.listMemories(),
+    ]);
     setSettings(nextSettings);
     if (nextSettings.provider) setProvider(nextSettings.provider);
+    if (nextSettings.searchProvider) setSearchProvider(nextSettings.searchProvider);
+    if (nextSettings.searchEndpoint) setSearchEndpoint(nextSettings.searchEndpoint);
     setAgents(nextAgents.agents);
     setGroups(nextGroups.groups);
     setConversations(nextConversations.conversations);
@@ -469,6 +527,7 @@ export function LocalWorkspace(props: {
     setFiles(nextFiles.files);
     setSchedules(nextSchedules.schedules);
     setMcpServers(nextMcp.servers);
+    setMemories(nextMemories.memories);
     const preferredGroup = selectGroupId ?? groupId();
     const nextGroup = nextGroups.groups.find((group) => group.id === preferredGroup) ?? null;
     if (nextGroup && (selectGroupId || groupId())) {
@@ -703,6 +762,34 @@ export function LocalWorkspace(props: {
     }
   }
 
+  async function saveSearchSettings() {
+    setBusy(true);
+    try {
+      const next = await api.saveSearchSettings({
+        provider: searchProvider(),
+        ...(searchKey().trim() ? { apiKey: searchKey().trim() } : {}),
+        ...(searchProvider() === "searxng" ? { endpoint: searchEndpoint().trim() } : {}),
+      });
+      setSettings((current) =>
+        current
+          ? {
+              ...current,
+              searchProvider: next.searchProvider,
+              searchKeyPresent: next.searchKeyPresent,
+              searchKeyLast4: next.searchKeyLast4,
+              searchEndpoint: next.searchEndpoint,
+            }
+          : current,
+      );
+      setSearchKey("");
+      toast.success(text().searchSavedToast);
+    } catch (error) {
+      report(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function addConnector() {
     setBusy(true);
     try {
@@ -845,6 +932,19 @@ export function LocalWorkspace(props: {
                   >
                     <Show when={!item.groupId ? agentById(item.agentId) : null}>
                       {(agent) => <FlameAvatar look={agent().avatar} size="sm" />}
+                    </Show>
+                    <Show when={item.groupId ? groups().find((group) => group.id === item.groupId) : null}>
+                      {(group) => (
+                        <span class="lw-group-stack">
+                          <For each={group().agentIds.slice(0, 3)}>
+                            {(id) => (
+                              <Show when={agentById(id)}>
+                                {(agent) => <FlameAvatar look={agent().avatar} size="sm" />}
+                              </Show>
+                            )}
+                          </For>
+                        </span>
+                      )}
                     </Show>
                     <span class="local-workspace-recent-title">{item.title}</span>
                   </Button>
@@ -1396,6 +1496,8 @@ export function LocalWorkspace(props: {
               <Tabs.Root value={settingsTab()} onChange={setSettingsTab}>
                 <Tabs.List>
                   <Tabs.Trigger value="key">{text().apiKey}</Tabs.Trigger>
+                  <Tabs.Trigger value="search">{text().search}</Tabs.Trigger>
+                  <Tabs.Trigger value="memories">{text().memories}</Tabs.Trigger>
                   <Tabs.Trigger value="connectors">{text().connectors}</Tabs.Trigger>
                   <Tabs.Trigger value="preferences">{text().preferences}</Tabs.Trigger>
                 </Tabs.List>
@@ -1438,6 +1540,88 @@ export function LocalWorkspace(props: {
                         {text().saveKey}
                       </Button>
                     </div>
+                  </div>
+                </Tabs.Content>
+                <Tabs.Content value="search">
+                  <div class="lw-dialog-body">
+                    <Dialog.Description>{text().searchBody}</Dialog.Description>
+                    <Field label={text().searchProvider}>
+                      <Select<SearchProvider>
+                        options={[...SEARCH_PROVIDERS]}
+                        value={searchProvider()}
+                        disallowEmptySelection={true}
+                        onChange={(option) => {
+                          if (option) setSearchProvider(option);
+                        }}
+                        itemComponent={(item) => (
+                          <SelectItem item={item.item}>{SEARCH_LABELS[item.item.rawValue]}</SelectItem>
+                        )}
+                      >
+                        <SelectTrigger aria-label={text().searchProvider}>
+                          <SelectValue<SearchProvider>>{() => SEARCH_LABELS[searchProvider()]}</SelectValue>
+                        </SelectTrigger>
+                        <SelectContent class="lw-select-content" />
+                      </Select>
+                    </Field>
+                    <Show when={searchProvider() === "searxng"}>
+                      <Field label={text().searchEndpoint}>
+                        <Input value={searchEndpoint()} onValueChange={setSearchEndpoint} />
+                      </Field>
+                    </Show>
+                    <Field label={text().searchKey}>
+                      <Input
+                        type="password"
+                        value={searchKey()}
+                        placeholder={text().keyPlaceholder}
+                        onValueChange={setSearchKey}
+                      />
+                    </Field>
+                    <Show when={settings()?.searchKeyPresent}>
+                      <p class="lw-note">
+                        {text().searchSaved} {settings()?.searchKeyLast4}
+                      </p>
+                    </Show>
+                    <div class="lw-dialog-actions">
+                      <Button disabled={busy()} onClick={() => void saveSearchSettings()}>
+                        {text().saveKey}
+                      </Button>
+                    </div>
+                  </div>
+                </Tabs.Content>
+                <Tabs.Content value="memories">
+                  <div class="lw-dialog-body">
+                    <Dialog.Description>{text().memoriesBody}</Dialog.Description>
+                    <Show when={memories().length > 0} fallback={<p class="lw-note">{text().emptyMemories}</p>}>
+                      <div class="lw-file-list">
+                        <For each={memories()}>
+                          {(memory) => (
+                            <div class="lw-file-row">
+                              <Show when={agentById(memory.agentId)}>
+                                {(agent) => <FlameAvatar look={agent().avatar} size="sm" />}
+                              </Show>
+                              <div>
+                                <p class="local-workspace-recent-title">{memory.agentName ?? text().defaultName}</p>
+                                <p class="lw-note">{memory.content}</p>
+                              </div>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() =>
+                                  void api
+                                    .deleteMemory(memory.id)
+                                    .then(() =>
+                                      setMemories((current) => current.filter((item) => item.id !== memory.id)),
+                                    )
+                                    .catch(report)
+                                }
+                              >
+                                {text().deleteMemory}
+                              </Button>
+                            </div>
+                          )}
+                        </For>
+                      </div>
+                    </Show>
                   </div>
                 </Tabs.Content>
                 <Tabs.Content value="connectors">
@@ -1499,6 +1683,7 @@ export function LocalWorkspace(props: {
                                       .catch(report);
                                   }}
                                 >
+                                  <FlameAvatar look={agent.avatar} size="sm" />
                                   {agent.name}
                                 </Button>
                               )}
