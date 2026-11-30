@@ -45,51 +45,107 @@ crewdesk API:
 - OpenAPI 3.1 spec served with interactive docs at `/docs`.
 - Read-only import of agents, tasks and channels from a desktop `openbot.db`.
 
-## Quick start
+## Quick start (crewdesk API with Docker)
 
-### crewdesk API with Docker and PostgreSQL
+### 1. Docker Compose (API and PostgreSQL 19)
+
+Save as `docker-compose.yml`:
+
+```yaml
+services:
+  crewdesk-db:
+    image: postgres:19.0-alpine
+    environment:
+      POSTGRES_USER: crewdesk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: crewdesk
+    volumes:
+      - crewdesk-db:/var/lib/postgresql # PostgreSQL 18+ images: mount the parent, not .../data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crewdesk -d crewdesk"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  crewdesk-api:
+    image: ghcr.io/dossware/crewdesk:0.1.0
+    depends_on:
+      crewdesk-db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://crewdesk:${POSTGRES_PASSWORD}@crewdesk-db:5432/crewdesk
+      API_TOKEN: ${API_TOKEN:?set API_TOKEN}
+    ports:
+      - "127.0.0.1:8787:8787"
+    restart: unless-stopped
+
+volumes:
+  crewdesk-db:
+```
 
 ```bash
-git clone https://github.com/dossware/crewdesk.git
-cd crewdesk
-export API_TOKEN=$(openssl rand -hex 24)
-docker compose -f apps/crewdesk-api/docker-compose.yml up -d
+docker login ghcr.io -u <github-user>   # the image is private: use a token with read:packages
+printf 'POSTGRES_PASSWORD=%s\nAPI_TOKEN=%s\n' "$(openssl rand -hex 16)" "$(openssl rand -hex 24)" > .env
+docker compose up -d
 curl http://127.0.0.1:8787/healthz
 ```
 
-Open `http://127.0.0.1:8787/docs` for the interactive API docs. Add `--build` to build the image from
-your checkout instead of pulling it.
+Migrations run when the API starts. Coming from the earlier PostgreSQL 17 compose setup? See
+[Upgrade from PostgreSQL 17](docs/advanced.md#upgrade-from-postgresql-17).
 
-The database is PostgreSQL 19 (`postgres:19.0-alpine`). If you ran the earlier PostgreSQL 17 compose
-setup, its data stays in the old volume: see
-[Upgrade from PostgreSQL 17](docs/API.md#upgrade-from-postgresql-17) to move it.
-
-### crewdesk API image
-
-The image is private. Log in to GitHub Container Registry with a token that has `read:packages`,
-then run it against your PostgreSQL:
+### 2. `docker run` with your own PostgreSQL
 
 ```bash
-docker login ghcr.io -u <github-user>
 docker run -d --name crewdesk -p 127.0.0.1:8787:8787 \
   -e DATABASE_URL=postgres://user:password@db-host:5432/crewdesk \
-  -e API_TOKEN=<a long random token> \
+  -e API_TOKEN=<at least 16 random characters> \
   ghcr.io/dossware/crewdesk:0.1.0
 ```
 
-Tags: `0.1.0`, `0.1` and `latest` (amd64 and arm64). Without `DATABASE_URL` the container keeps a
-SQLite file in its `/data` volume. All settings are in [docs/API.md](docs/API.md#configuration).
+Without `DATABASE_URL` the container keeps a SQLite file in its `/data` volume (add
+`-v crewdesk-data:/data` to keep it).
 
-### crewdesk API from source
+### 3. Dockerfile
 
-```bash
-bun install --frozen-lockfile
-bun run crewdesk:start                      # SQLite in apps/crewdesk-api/data/crewdesk.db
-DATABASE_URL=postgres://... bun run crewdesk:start
-bun run test:crewdesk                       # tests
+Extend the published image to bake in your own defaults:
+
+```dockerfile
+FROM ghcr.io/dossware/crewdesk:0.1.0
+ENV CORS_ORIGIN=https://your-web-app.example \
+    MAX_BODY_BYTES=4194304
 ```
 
-### Desktop app from source
+To build the image from source instead, use
+[`apps/crewdesk-api/Dockerfile`](apps/crewdesk-api/Dockerfile) from the repository root:
+
+```bash
+docker build -f apps/crewdesk-api/Dockerfile -t crewdesk .
+```
+
+### 4. Environment
+
+| Variable | Default in the image | Meaning |
+| --- | --- | --- |
+| `DATABASE_URL` | empty | `postgres://` URL. Empty keeps data in SQLite at `SQLITE_PATH`. |
+| `API_TOKEN` | empty | At least 16 characters. When set, `/api/*` needs `Authorization: Bearer <API_TOKEN>`. Set it whenever other machines can reach the port. |
+| `CORS_ORIGIN` | empty | Value of `Access-Control-Allow-Origin`. Empty sends no CORS headers. |
+| `MAX_BODY_BYTES` | `1048576` | Largest request body. |
+| `PORT` | `8787` | Listen port. |
+| `HOST` | `0.0.0.0` | Listen address. |
+| `SQLITE_PATH` | `/data/crewdesk.db` | SQLite file when `DATABASE_URL` is empty. |
+
+### 5. API docs
+
+- Interactive docs: `http://127.0.0.1:8787/docs` on a running server; the spec is at `/openapi.yaml`
+  (both without auth).
+- Spec in the repository: [`apps/crewdesk-api/openapi.yaml`](apps/crewdesk-api/openapi.yaml).
+- Endpoint list and curl examples: [docs/API.md](docs/API.md).
+
+Running from source, SQLite, importing from the desktop app and tests:
+[docs/advanced.md](docs/advanced.md).
+
+## Desktop app from source
 
 Requirements: [Bun](https://bun.sh/) 1.4.2, Node.js 24 (the version in `.nvmrc`), and at least one
 supported agent CLI, such as Codex or Claude.
@@ -111,7 +167,8 @@ commands, local data and network boundaries.
 
 | Document | What it covers |
 | --- | --- |
-| [docs/API.md](docs/API.md) | crewdesk API: endpoints, examples, configuration, PostgreSQL, Docker, releases. |
+| [docs/API.md](docs/API.md) | crewdesk API with Docker: run, configure, endpoints, curl examples. |
+| [docs/advanced.md](docs/advanced.md) | crewdesk API from source, SQLite, import, PostgreSQL upgrades, tests, releases. |
 | [apps/crewdesk-api/openapi.yaml](apps/crewdesk-api/openapi.yaml) | OpenAPI 3.1 spec of the crewdesk API. |
 | [docs/README.md](docs/README.md) | Index of all documentation. |
 | [docs/desktop-app.md](docs/desktop-app.md) | Desktop app: providers, commands, local data, network boundaries. |
@@ -128,7 +185,7 @@ crewdesk API releases use `crewdesk-v*` tags, for example `crewdesk-v0.1.0`. Pub
 runs the [crewdesk image workflow](.github/workflows/crewdesk-image.yml), which tests the API against
 PostgreSQL and pushes `ghcr.io/dossware/crewdesk`. See
 [GitHub Releases](https://github.com/dossware/crewdesk/releases) and
-[docs/API.md](docs/API.md#release-and-image).
+[docs/advanced.md](docs/advanced.md#release-and-image).
 
 ## License and credits
 

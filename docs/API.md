@@ -1,71 +1,42 @@
 # crewdesk API
 
-crewdesk is a REST API for the OpenBot data model: agents (AI teammates), their tasks and FIFO
-message queues, agent-to-agent messages, shared channels with messages and tasks, and file
-(attachment) metadata. It stores data in **PostgreSQL** when `DATABASE_URL` is set, and in a local
-**SQLite** file otherwise. The code is in [`apps/crewdesk-api`](../apps/crewdesk-api/README.md).
+REST API for agents (AI teammates), their tasks and FIFO message queues, agent-to-agent messages,
+channels with messages and tasks, and file (attachment) metadata, on PostgreSQL 19 or SQLite.
 
-- OpenAPI 3.1 spec: [`apps/crewdesk-api/openapi.yaml`](../apps/crewdesk-api/openapi.yaml)
-- A running server also serves the spec at `/openapi.yaml` and interactive docs at `/docs`.
-- Image: `ghcr.io/dossware/crewdesk` (private: run `docker login ghcr.io` with a token that has
-  `read:packages` before you pull)
-- Repository: [dossware/crewdesk](https://github.com/dossware/crewdesk)
-
-crewdesk runs as its own service with its own database. It does not write to the desktop app's
-`openbot.db`, which stays the desktop app's source of truth; `import:openbot` copies from it
-read-only (see [Import from the desktop app](#import-from-the-desktop-app)).
+- **Interactive docs:** `/docs` on a running server, spec at `/openapi.yaml` (no auth).
+- **Spec:** [`apps/crewdesk-api/openapi.yaml`](../apps/crewdesk-api/openapi.yaml) (OpenAPI 3.1).
+- **Image:** `ghcr.io/dossware/crewdesk:0.1.0` (also `0.1`, `latest`; amd64 and arm64). It is
+  private: `docker login ghcr.io` with a token that has `read:packages`.
 
 ## Run it
-
-### With Docker and PostgreSQL
-
-```bash
-export API_TOKEN=$(openssl rand -hex 24)
-docker compose -f apps/crewdesk-api/docker-compose.yml up -d
-curl http://127.0.0.1:8787/healthz
-```
-
-The compose file starts `crewdesk-db` (PostgreSQL 19, `postgres:19.0-alpine`) and `crewdesk-api`, and publishes the API on
-`127.0.0.1:8787` only. Add `--build` to build the image from your checkout instead of pulling
-`ghcr.io/dossware/crewdesk:latest`. Set `POSTGRES_PASSWORD` before you keep real data in it.
-
-### With the image and your own PostgreSQL
 
 ```bash
 docker run -d --name crewdesk -p 127.0.0.1:8787:8787 \
   -e DATABASE_URL=postgres://user:password@db-host:5432/crewdesk \
-  -e API_TOKEN=change-me-to-a-long-random-token \
-  ghcr.io/dossware/crewdesk:latest
+  -e API_TOKEN=<at least 16 random characters> \
+  ghcr.io/dossware/crewdesk:0.1.0
+curl http://127.0.0.1:8787/healthz
 ```
 
-Without `DATABASE_URL` the container keeps a SQLite file in the `/data` volume.
-
-### From source (Bun)
-
-```bash
-bun install
-bun run crewdesk:start                     # SQLite in apps/crewdesk-api/data/crewdesk.db
-DATABASE_URL=postgres://... bun run crewdesk:start
-```
-
-The server applies pending migrations when it starts. `bun run --cwd apps/crewdesk-api migrate`
-applies them without starting the server.
+For a `docker-compose.yml` with PostgreSQL 19 and an example `Dockerfile`, see the
+[README quick start](../README.md#quick-start-crewdesk-api-with-docker). Migrations run when the
+server starts. From source, SQLite, import from the desktop app, upgrades and tests:
+[advanced.md](advanced.md).
 
 ## Configuration
 
-| Variable | Default | Meaning |
+| Variable | Default in the image | Meaning |
 | --- | --- | --- |
-| `DATABASE_URL` | empty | `postgres://` or `postgresql://` URL. When set, PostgreSQL is the store. |
-| `SQLITE_PATH` | `./data/crewdesk.db` (`/data/crewdesk.db` in the image) | SQLite file used when `DATABASE_URL` is empty. `:memory:` keeps nothing. |
-| `HOST` | `127.0.0.1` (`0.0.0.0` in the image) | Listen address. |
-| `PORT` | `8787` | Listen port. |
+| `DATABASE_URL` | empty | `postgres://` or `postgresql://` URL. Empty keeps data in SQLite at `SQLITE_PATH`. |
 | `API_TOKEN` | empty | At least 16 characters. When set, every `/api/*` request needs `Authorization: Bearer <API_TOKEN>`. |
 | `CORS_ORIGIN` | empty | Value of `Access-Control-Allow-Origin`. Empty sends no CORS headers. |
 | `MAX_BODY_BYTES` | `1048576` | Largest accepted request body. |
+| `PORT` | `8787` | Listen port. |
+| `HOST` | `0.0.0.0` (`127.0.0.1` from source) | Listen address. |
+| `SQLITE_PATH` | `/data/crewdesk.db` (`./data/crewdesk.db` from source) | SQLite file. `:memory:` keeps nothing. |
 
-The server warns at start when it listens on a non-loopback address without `API_TOKEN`. Always set
-a token when anything other than your own computer can reach it. See
-[`.env.example`](../apps/crewdesk-api/.env.example).
+The server warns when it listens on a non-loopback address without `API_TOKEN`. Set a token whenever
+anything other than your own computer can reach it.
 
 ## Conventions
 
@@ -150,28 +121,11 @@ API=http://127.0.0.1:8787/api/v1
 T="Authorization: Bearer $API_TOKEN"
 ```
 
-Create two agents:
+Create an agent:
 
 ```bash
 curl -s -H "$T" -H 'content-type: application/json' \
   -d '{"name":"Ada","provider":"claude","model":"claude-opus-5","title":"Reviewer"}' $API/agents
-```
-
-```json
-{
-  "id": "01a22a76-5521-737f-ab42-9aaa8cde9593",
-  "name": "Ada",
-  "title": "Reviewer",
-  "description": "",
-  "provider": "claude",
-  "model": "claude-opus-5",
-  "reasoningEffort": null,
-  "instructions": "",
-  "workspacePath": "",
-  "archived": false,
-  "createdAt": "2026-11-30T03:18:47.841Z",
-  "updatedAt": "2026-11-30T03:18:47.841Z"
-}
 ```
 
 Send a message from one agent to another, then let the recipient's worker take it:
@@ -182,26 +136,6 @@ curl -s -H "$T" -H 'content-type: application/json' \
   $API/messages
 curl -s -X POST -H "$T" $API/agents/<ADA_ID>/queue/claim
 curl -s -X PATCH -H "$T" -H 'content-type: application/json' -d '{"status":"completed"}' $API/messages/<MESSAGE_ID>
-```
-
-```json
-{
-  "data": [
-    {
-      "id": "01a22a76-6c10-7a2e-8f3b-5d2c1e0f9a77",
-      "recipientAgentId": "<ADA_ID>",
-      "senderKind": "agent",
-      "senderAgentId": "<GROK_ID>",
-      "taskId": null,
-      "replyToMessageId": null,
-      "text": "Please review PR 42",
-      "status": "queued",
-      "error": null,
-      "createdAt": "2026-11-30T03:20:00.000Z",
-      "updatedAt": "2026-11-30T03:20:00.000Z"
-    }
-  ]
-}
 ```
 
 Create a channel, post to it and delegate a task:
@@ -223,101 +157,3 @@ Page through every agent:
 curl -s -H "$T" "$API/agents?limit=50"
 curl -s -H "$T" "$API/agents?limit=50&cursor=<nextCursor>"
 ```
-
-## Database
-
-Tables: `agents`, `agent_queues`, `agent_tasks`, `messages`, `channels`, `channel_members`,
-`channel_tasks`, `channel_messages`, `attachments`, and `schema_migrations`. Both stores have the
-same tables and columns; PostgreSQL uses `TIMESTAMPTZ` and `BOOLEAN` where SQLite uses ISO-8601 text
-and 0/1. Migrations live in `apps/crewdesk-api/src/migrations.ts`. Each runs once inside one
-transaction with its marker row, and PostgreSQL takes an advisory lock so two servers that start
-together do not race. Never edit a shipped migration: append the next version.
-
-The compose file and CI use PostgreSQL 19 (`postgres:19.0-alpine`). The test suite also passes on
-PostgreSQL 17, so an existing PostgreSQL 17 server keeps working with `DATABASE_URL`.
-
-### Upgrade from PostgreSQL 17
-
-Before PostgreSQL 19, the compose file ran `postgres:17-alpine` with the volume `crewdesk-db` mounted at
-`/var/lib/postgresql/data`. PostgreSQL 18 and later images keep the cluster in
-`/var/lib/postgresql/<major>/docker` and expect the volume at `/var/lib/postgresql`, and a major
-version cannot open the data files of another. So the compose file now uses a new volume,
-`crewdesk-db-19`, and does not touch the old one. A first start creates an empty PostgreSQL 19
-database. To bring your data across, dump it from PostgreSQL 17 and restore it into 19.
-
-1. Dump the PostgreSQL 17 database. If your checkout still has the PostgreSQL 17 compose file:
-
-   ```bash
-   docker compose -f apps/crewdesk-api/docker-compose.yml stop crewdesk-api
-   docker compose -f apps/crewdesk-api/docker-compose.yml exec -T crewdesk-db \
-     pg_dump -U crewdesk -d crewdesk -Fc > crewdesk-pg17.dump
-   docker compose -f apps/crewdesk-api/docker-compose.yml down
-   ```
-
-   If you already updated the checkout, run `docker compose -f apps/crewdesk-api/docker-compose.yml down`
-   and dump the old volume (`crewdesk_crewdesk-db`, after the compose project name) with a temporary
-   PostgreSQL 17 container:
-
-   ```bash
-   docker run -d --rm --name crewdesk-pg17 -v crewdesk_crewdesk-db:/var/lib/postgresql/data \
-     postgres:17-alpine
-   docker exec crewdesk-pg17 pg_isready -U crewdesk     # repeat until it accepts connections
-   docker exec crewdesk-pg17 pg_dump -U crewdesk -d crewdesk -Fc > crewdesk-pg17.dump
-   docker stop crewdesk-pg17
-   ```
-
-2. Start only the new database, restore the dump, then start the API. The API must not start
-   before the restore: it would create empty tables first.
-
-   ```bash
-   docker compose -f apps/crewdesk-api/docker-compose.yml up -d --wait crewdesk-db
-   docker compose -f apps/crewdesk-api/docker-compose.yml exec -T crewdesk-db \
-     pg_restore -U crewdesk -d crewdesk --no-owner < crewdesk-pg17.dump
-   docker compose -f apps/crewdesk-api/docker-compose.yml up -d
-   curl http://127.0.0.1:8787/healthz                   # "schemaVersion" matches the old server
-   ```
-
-3. When the data is checked, remove the old volume: `docker volume rm crewdesk_crewdesk-db`. Until
-   then, going back is `git checkout` of the previous compose file and `docker compose up -d`.
-
-`pg_upgrade` is another way, but the official image has only one major version's binaries, so it
-needs an image with both 17 and 19. For a crewdesk database, dump and restore is simpler, and it is
-the path that was tested.
-
-## Import from the desktop app
-
-```bash
-DATABASE_URL=postgres://... bun run --cwd apps/crewdesk-api import:openbot --source /path/to/openbot.db
-```
-
-The importer opens `openbot.db` read-only and copies agents, agent tasks, channels with their members,
-channel tasks and channel messages into the crewdesk store. Rows that already exist (same id) are
-skipped, so it can run again. Close the desktop app first if you want a consistent snapshot. Queued
-mailbox deliveries, thread history and attachments are not imported.
-
-## Tests
-
-```bash
-bun run test:crewdesk                                    # SQLite only
-TEST_DATABASE_URL=postgres://user:pass@127.0.0.1:5432/postgres bun run test:crewdesk
-```
-
-To test against the same PostgreSQL as compose and CI, start a throwaway server:
-
-```bash
-docker run -d --rm --name crewdesk-test-db -e POSTGRES_USER=crewdesk -e POSTGRES_PASSWORD=crewdesk \
-  -e POSTGRES_DB=crewdesk -p 127.0.0.1:55432:5432 postgres:19.0-alpine
-TEST_DATABASE_URL=postgres://crewdesk:crewdesk@127.0.0.1:55432/crewdesk bun run test:crewdesk
-docker stop crewdesk-test-db
-```
-
-With `TEST_DATABASE_URL`, every suite also runs against PostgreSQL in a new database that it creates
-and drops, so the user in the URL needs `CREATEDB`.
-
-## Release and image
-
-The `crewdesk image` workflow (`.github/workflows/crewdesk-image.yml`) runs the tests against
-PostgreSQL, then builds `linux/amd64` and `linux/arm64` images and pushes them to
-`ghcr.io/<owner>/crewdesk` when a release with a `crewdesk-v*` tag is published, when such a tag is
-pushed, or by hand. Tag `crewdesk-v1.2.3` publishes `1.2.3`, `1.2`, `latest` and `sha-<short sha>`.
-The `crewdesk-v` prefix keeps these tags apart from the desktop app's `v*.*.*` release tags.

@@ -23,7 +23,8 @@ setup as inherited, unless a page says otherwise.
 
 | Page | What it covers |
 | --- | --- |
-| [API.md](API.md) | Endpoints, authentication, pagination, errors and configuration. |
+| [API.md](API.md) | Run with Docker, configuration, endpoints, errors and curl examples. |
+| [advanced.md](advanced.md) | From source, SQLite, import, PostgreSQL upgrades, tests and releases. |
 | [apps/crewdesk-api](../apps/crewdesk-api/README.md) | Running and testing the API, and its source files. |
 | [RELEASING.md](RELEASING.md#crewdesk-api-releases) | `crewdesk-v*` releases and the `ghcr.io/dossware/crewdesk` image. |
 
