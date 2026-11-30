@@ -7,7 +7,9 @@ message queues, agent-to-agent messages, shared channels with messages and tasks
 
 - OpenAPI 3.1 spec: [`apps/crewdesk-api/openapi.yaml`](../apps/crewdesk-api/openapi.yaml)
 - A running server also serves the spec at `/openapi.yaml` and interactive docs at `/docs`.
-- Image: `ghcr.io/donnie3237/crewdesk`
+- Image: `ghcr.io/dossware/crewdesk` (private: run `docker login ghcr.io` with a token that has
+  `read:packages` before you pull)
+- Repository: [dossware/crewdesk](https://github.com/dossware/crewdesk)
 
 crewdesk runs as its own service with its own database. It does not write to the desktop app's
 `openbot.db`, which stays the desktop app's source of truth; `import:openbot` copies from it
@@ -25,7 +27,7 @@ curl http://127.0.0.1:8787/healthz
 
 The compose file starts `crewdesk-db` (PostgreSQL 17) and `crewdesk-api`, and publishes the API on
 `127.0.0.1:8787` only. Add `--build` to build the image from your checkout instead of pulling
-`ghcr.io/donnie3237/crewdesk:latest`. Set `POSTGRES_PASSWORD` before you keep real data in it.
+`ghcr.io/dossware/crewdesk:latest`. Set `POSTGRES_PASSWORD` before you keep real data in it.
 
 ### With the image and your own PostgreSQL
 
@@ -33,7 +35,7 @@ The compose file starts `crewdesk-db` (PostgreSQL 17) and `crewdesk-api`, and pu
 docker run -d --name crewdesk -p 127.0.0.1:8787:8787 \
   -e DATABASE_URL=postgres://user:password@db-host:5432/crewdesk \
   -e API_TOKEN=change-me-to-a-long-random-token \
-  ghcr.io/donnie3237/crewdesk:latest
+  ghcr.io/dossware/crewdesk:latest
 ```
 
 Without `DATABASE_URL` the container keeps a SQLite file in the `/data` volume.

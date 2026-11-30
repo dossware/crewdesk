@@ -21,8 +21,8 @@ services:
     restart: unless-stopped
 
   crewdesk-api:
-    # Prebuilt image: ghcr.io/donnie3237/crewdesk:latest. `--build` builds it from this checkout.
-    image: ghcr.io/donnie3237/crewdesk:latest
+    # Prebuilt image: ghcr.io/dossware/crewdesk:latest. `--build` builds it from this checkout.
+    image: ghcr.io/dossware/crewdesk:latest
     build:
       context: ../..
       dockerfile: apps/crewdesk-api/Dockerfile
