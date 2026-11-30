@@ -65,7 +65,7 @@ export default defineConfig(({ command }) => {
       tanstackStart(),
       solidPlugin({ ssr: true }),
       tailwindcss({ optimize: false }),
-      contentImages(),
+      ...(selfHosted ? [] : [contentImages()]),
     ],
   };
 });
