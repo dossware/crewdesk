@@ -168,7 +168,7 @@ function toSummary(
     updatedAt: isoFrom(conversation?.updatedAt ?? agent.updatedAt),
     avatarSeed: look.avatarSeed,
     avatarHue: look.avatarHue,
-    avatarUrl: null,
+    avatarUrl: agent.avatarUrl ?? null,
   };
 }
 
@@ -210,9 +210,10 @@ async function buildStatus(api: ReturnType<typeof createLocalWorkspaceApi>): Pro
       const hasKey = Boolean(local && keys[local]);
       return {
         id: asProvider(id),
-        state: hasKey ? "available" : "sign-in-required",
+        // Keep every local provider selectable so Gemini/Codex stay visible next to Claude.
+        state: "available" as const,
         version: null,
-        message: null,
+        message: hasKey ? null : "Add an API key in Settings to use this provider.",
         apiKeyInUse: Boolean(active === id && hasKey),
       };
     }),
@@ -728,8 +729,16 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
       truncated: false,
     }),
     react: async () => undefined,
-    async setAvatar() {
-      return;
+    async setAvatar(agentId, image) {
+      if (!image) {
+        await api.updateAgent(agentId, { avatarUrl: null });
+        return;
+      }
+      const blob = new Blob([image.bytes], { type: image.mimeType });
+      const extension = image.mimeType === "image/png" ? "png" : image.mimeType === "image/webp" ? "webp" : "jpg";
+      const file = new File([blob], `avatar.${extension}`, { type: image.mimeType });
+      const uploaded = await api.uploadFile({ file, scope: "personal" });
+      await api.updateAgent(agentId, { avatarUrl: api.downloadFileUrl(uploaded.file.id) });
     },
     agentAvatar: async (_agentId, avatarUrl) => avatarUrl,
     models: async () => MODEL_OPTIONS,

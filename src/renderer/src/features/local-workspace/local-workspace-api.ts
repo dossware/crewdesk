@@ -69,6 +69,7 @@ export interface LocalAgent {
   id: string;
   name: string;
   avatar: LocalAvatar;
+  avatarUrl?: string | null;
   instructions: string;
   title: string;
   scope: AgentScope;
@@ -276,7 +277,14 @@ export function createLocalWorkspaceApi(accountFetch: typeof fetch) {
       }),
     updateAgent: (
       id: string,
-      input: { name?: string; avatar?: LocalAvatar; instructions?: string; title?: string; scope?: AgentScope },
+      input: {
+        name?: string;
+        avatar?: LocalAvatar;
+        avatarUrl?: string | null;
+        instructions?: string;
+        title?: string;
+        scope?: AgentScope;
+      },
     ) =>
       request(
         `v1/local/agents/${encodeURIComponent(id)}`,
@@ -607,6 +615,7 @@ function readAgent(value: unknown): LocalAgent | null {
     id: data.id,
     name: data.name,
     avatar: data.avatar,
+    avatarUrl: isString(data.avatarUrl) ? data.avatarUrl : data.avatarUrl === null ? null : undefined,
     instructions: data.instructions,
     title: isString(data.title) ? data.title : "",
     scope: isScope(data.scope) ? data.scope : "personal",

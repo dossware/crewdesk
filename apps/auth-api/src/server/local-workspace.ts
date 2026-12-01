@@ -90,7 +90,8 @@ const MEMORY_MAX = 4000;
 const MESSAGE_MAX = 32_000;
 const KEY_MIN = 8;
 const KEY_MAX = 512;
-const AGENT_COLUMNS = "id, user_id, name, avatar, instructions, title, scope, created_at, updated_at";
+const AGENT_COLUMNS =
+  "id, user_id, name, avatar, avatar_url, instructions, title, scope, created_at, updated_at";
 const CONVERSATION_COLUMNS = "id, agent_id, group_id, turn_agent_id, title, created_at, updated_at";
 const MESSAGE_COLUMNS = "id, role, content, agent_id, created_at";
 
@@ -126,6 +127,7 @@ interface AgentRow {
   user_id: string;
   name: string;
   avatar: string;
+  avatar_url: string | null;
   instructions: string;
   title: string;
   scope: AgentScope;
@@ -313,6 +315,7 @@ function publicAgent(row: AgentRow): PublicAgent {
     id: row.id,
     name: row.name,
     avatar: row.avatar,
+    avatarUrl: row.avatar_url,
     instructions: row.instructions,
     title: row.title ?? "",
     scope: isAgentScope(row.scope) ? row.scope : "personal",
@@ -615,7 +618,14 @@ async function loadGroupMembers(database: D1Database, userId: string, groupId: s
 async function insertAgent(
   database: D1Database,
   userId: string,
-  input: { name: string; avatar: string; instructions: string; title?: string; scope: AgentScope },
+  input: {
+    name: string;
+    avatar: string;
+    avatarUrl?: string | null;
+    instructions: string;
+    title?: string;
+    scope: AgentScope;
+  },
 ): Promise<AgentRow> {
   const now = Date.now();
   const row: AgentRow = {
@@ -623,6 +633,7 @@ async function insertAgent(
     user_id: userId,
     name: input.name,
     avatar: input.avatar,
+    avatar_url: input.avatarUrl ?? null,
     instructions: input.instructions,
     title: input.title ?? "",
     scope: input.scope,
@@ -631,11 +642,12 @@ async function insertAgent(
   };
   await queryRun(
     database,
-    "INSERT INTO local_workspace_agents (id, user_id, name, avatar, instructions, title, scope, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO local_workspace_agents (id, user_id, name, avatar, avatar_url, instructions, title, scope, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     row.id,
     row.user_id,
     row.name,
     row.avatar,
+    row.avatar_url,
     row.instructions,
     row.title,
     row.scope,
@@ -1559,6 +1571,14 @@ export const handleLocalWorkspace: (
       const body = yield* readJsonObject(request);
       const name = body.name === undefined ? agent.name : trimName(body.name);
       const avatar = body.avatar === undefined ? agent.avatar : storedFlameLook(body.avatar);
+      const avatarUrl =
+        body.avatarUrl === undefined
+          ? agent.avatar_url
+          : body.avatarUrl === null || body.avatarUrl === ""
+            ? null
+            : typeof body.avatarUrl === "string"
+              ? body.avatarUrl.trim() || null
+              : null;
       const instructions = body.instructions === undefined ? agent.instructions : trimInstructions(body.instructions);
       const title = body.title === undefined ? (agent.title ?? "") : trimTitle(body.title);
       if (!name) return failure(400, "invalid_name", "Enter a name for the agent.");
@@ -1575,9 +1595,10 @@ export const handleLocalWorkspace: (
       yield* Effect.tryPromise(() =>
         queryRun(
           database,
-          "UPDATE local_workspace_agents SET name = ?, avatar = ?, instructions = ?, title = ?, scope = ?, updated_at = ? WHERE id = ?",
+          "UPDATE local_workspace_agents SET name = ?, avatar = ?, avatar_url = ?, instructions = ?, title = ?, scope = ?, updated_at = ? WHERE id = ?",
           name,
           avatar,
+          avatarUrl,
           instructions,
           title,
           scope,
@@ -1585,7 +1606,18 @@ export const handleLocalWorkspace: (
           agent.id,
         ),
       );
-      return json({ agent: publicAgent({ ...agent, name, avatar, instructions, title, scope, updated_at: now }) });
+      return json({
+        agent: publicAgent({
+          ...agent,
+          name,
+          avatar,
+          avatar_url: avatarUrl,
+          instructions,
+          title,
+          scope,
+          updated_at: now,
+        }),
+      });
     }
     if (request.method === "DELETE") {
       if (!canEditAgent(isAdmin, userId, { userId: agent.user_id, scope: agent.scope })) {

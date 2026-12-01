@@ -270,6 +270,17 @@
   font-weight: 500;
 }
 
+.flame-look-upload-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
+}
+
+.flame-look-upload-heading .flame-look-group-label {
+  margin: 0;
+}
+
 .flame-look-options {
   display: flex;
   flex-wrap: wrap;
