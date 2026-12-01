@@ -73,9 +73,33 @@ function asProvider(id: string): AgentProviderRef {
 const MODEL_OPTIONS: ClientAgentModelOption[] = [
   {
     provider: "claude",
-    id: "claude-sonnet-4-5",
-    name: "Claude Sonnet 4.5",
+    id: "claude-sonnet-5-5",
+    name: "Claude Sonnet 5.5",
     description: "Anthropic",
+    defaultReasoningEffort: "none",
+    supportedReasoningEfforts: ["none", "low", "medium", "high"],
+  },
+  {
+    provider: "claude",
+    id: "claude-opus-5-5",
+    name: "Claude Opus 5.5",
+    description: "Anthropic",
+    defaultReasoningEffort: "none",
+    supportedReasoningEfforts: ["none", "low", "medium", "high"],
+  },
+  {
+    provider: "claude",
+    id: "claude-haiku-5-5",
+    name: "Claude Haiku 5.5",
+    description: "Anthropic",
+    defaultReasoningEffort: "none",
+    supportedReasoningEfforts: ["none", "low", "medium", "high"],
+  },
+  {
+    provider: "codex",
+    id: "gpt-4.1",
+    name: "GPT-4.1",
+    description: "OpenAI",
     defaultReasoningEffort: "none",
     supportedReasoningEfforts: ["none", "low", "medium", "high"],
   },
@@ -94,6 +118,14 @@ const MODEL_OPTIONS: ClientAgentModelOption[] = [
     description: "Google",
     defaultReasoningEffort: "none",
     supportedReasoningEfforts: ["none"],
+  },
+  {
+    provider: asProvider("gemini"),
+    id: "gemini-2.5-pro",
+    name: "Gemini 2.5 Pro",
+    description: "Google",
+    defaultReasoningEffort: "none",
+    supportedReasoningEfforts: ["none", "low", "medium", "high"],
   },
 ];
 
@@ -158,19 +190,29 @@ function emptyReads(): ConversationReadState {
 
 async function buildStatus(api: ReturnType<typeof createLocalWorkspaceApi>): Promise<AgentStatus> {
   const settings = await api.getSettings();
-  const chatReady = settings.keyPresent;
+  const keys = settings.providerKeys ?? {
+    anthropic: settings.keyPresent && settings.provider === "anthropic",
+    openai: settings.keyPresent && settings.provider === "openai",
+    gemini: settings.keyPresent && settings.provider === "gemini",
+  };
+  const chatReady = settings.keyPresent || keys.anthropic || keys.openai || keys.gemini;
   const active = settings.provider ? LOCAL_TO_CLIENT[settings.provider] : null;
+  const providerIds = ["claude", "codex", "gemini"] as const;
   return {
     phase: "ready",
     cliVersion: null,
     auth: { kind: "unknown" },
-    providers: (["claude", "codex"] as const).map((id) => ({
-      id,
-      state: chatReady && active === id ? "available" : "sign-in-required",
-      version: null,
-      message: null,
-      apiKeyInUse: chatReady && active === id,
-    })),
+    providers: providerIds.map((id) => {
+      const local = PROVIDER_TO_LOCAL[id];
+      const hasKey = Boolean(local && keys[local]);
+      return {
+        id: asProvider(id),
+        state: hasKey ? "available" : "sign-in-required",
+        version: null,
+        message: null,
+        apiKeyInUse: Boolean(active === id && hasKey),
+      };
+    }),
     capabilities: {
       chat: chatReady ? "ready" : "setup-required",
       browser: "unavailable",
@@ -191,6 +233,56 @@ function pathnameOf(path: string): string {
   } catch {
     return path;
   }
+}
+
+
+function clockTime(hour: number, minute: number): string {
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
+
+function parseClock(time: string): { hour: number; minute: number } | null {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/u.exec(time.trim());
+  if (!match) return null;
+  return { hour: Number(match[1]), minute: Number(match[2]) };
+}
+
+function isoFromMs(value: number): string {
+  return new Date(value).toISOString();
+}
+
+function scheduleToRoutine(item: {
+  id: string;
+  name: string;
+  prompt: string;
+  hour: number;
+  minute: number;
+  timezone: string;
+  paused: boolean;
+  agentId: string | null;
+  nextRunAt: number;
+  createdAt: number;
+  updatedAt: number;
+}, agentId: string) {
+  const createdAt = isoFromMs(item.createdAt);
+  const updatedAt = isoFromMs(item.updatedAt);
+  return {
+    id: item.id,
+    agentId: item.agentId ?? agentId,
+    name: item.name,
+    instruction: item.prompt,
+    active: !item.paused,
+    timezone: item.timezone,
+    trigger: {
+      id: item.id,
+      routineId: item.id,
+      schedule: { kind: "daily" as const, time: clockTime(item.hour, item.minute) },
+      nextRunAt: isoFromMs(item.nextRunAt),
+      createdAt,
+      updatedAt,
+    },
+    createdAt,
+    updatedAt,
+  };
 }
 
 async function listMcpConfigs(api: ReturnType<typeof createLocalWorkspaceApi>) {
@@ -242,7 +334,8 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
       const settings = await api.getSettings();
       const provider = isDynamicRecord(body) && isString(body.provider) ? body.provider : "";
       const local = PROVIDER_TO_LOCAL[provider];
-      const status = settings.keyPresent && settings.provider === local ? "saved" : "missing";
+      const saved = Boolean(local && (settings.providerKeys?.[local] || (settings.keyPresent && settings.provider === local)));
+      const status = saved ? "saved" : "missing";
       return decode({ status });
     }
     if (path === PROVIDERS_V8_ROUTES.apiKeySet) {
@@ -260,8 +353,8 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
     if (path === PROVIDERS_V8_ROUTES.runtimesStatus) {
       return decode({
         revision: 1,
-        providers: (["claude", "codex"] as const).map((id) => ({
-          id,
+        providers: (["claude", "codex", "gemini"] as const).map((id) => ({
+          id: asProvider(id),
           phase: "ready",
           progress: null,
           message: null,
@@ -296,6 +389,97 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
         return decode(undefined);
       }
     }
+
+    const routineMatch = /^\/v1\/agents\/([^/]+)\/routines(?:\/([^/]+))?(?:\/(test|runs))?$/u.exec(route);
+    if (routineMatch) {
+      const agentId = decodeURIComponent(routineMatch[1] ?? "");
+      const routineId = routineMatch[2] ? decodeURIComponent(routineMatch[2]) : undefined;
+      const action = routineMatch[3];
+      const listed = await api.listSchedules();
+      const forAgent = listed.schedules.filter((item) => item.agentId === agentId);
+      if (method === "GET" && !routineId && !action) {
+        return decode(forAgent.map((item) => scheduleToRoutine(item, agentId)));
+      }
+      if (method === "POST" && !routineId && !action) {
+        if (!isDynamicRecord(body) || !isString(body.name) || !isString(body.instruction)) {
+          throw new Error("Enter a name and instruction for the routine.");
+        }
+        const schedule = isDynamicRecord(body.schedule) ? body.schedule : null;
+        const time =
+          schedule && (schedule.kind === "daily" || schedule.kind === "weekdays") && isString(schedule.time)
+            ? parseClock(schedule.time)
+            : schedule && schedule.kind === "hourly" && typeof schedule.minute === "number"
+              ? { hour: 0, minute: schedule.minute }
+              : null;
+        if (!time) throw new Error("This server only supports daily routines with a clock time (HH:MM).");
+        const timezone = isString(body.timezone) && body.timezone.trim() ? body.timezone.trim() : "Asia/Bangkok";
+        const created = await api.createSchedule({
+          name: body.name.trim() || "Routine",
+          prompt: body.instruction,
+          hour: time.hour,
+          minute: time.minute,
+          timezone,
+          agentId,
+        });
+        return decode(scheduleToRoutine(created.schedule, agentId));
+      }
+      if (routineId && method === "PATCH" && !action) {
+        const existing = forAgent.find((item) => item.id === routineId);
+        if (!existing) throw new Error("That routine was not found.");
+        if (
+          isDynamicRecord(body) &&
+          typeof body.active === "boolean" &&
+          body.name === undefined &&
+          body.instruction === undefined &&
+          body.schedule === undefined &&
+          body.timezone === undefined
+        ) {
+          const updated = await api.setSchedulePaused(routineId, !body.active);
+          return decode(scheduleToRoutine(updated.schedule, agentId));
+        }
+        const name = isDynamicRecord(body) && isString(body.name) ? body.name : existing.name;
+        const prompt = isDynamicRecord(body) && isString(body.instruction) ? body.instruction : existing.prompt;
+        const timezone =
+          isDynamicRecord(body) && isString(body.timezone) && body.timezone.trim()
+            ? body.timezone.trim()
+            : existing.timezone;
+        let hour = existing.hour;
+        let minute = existing.minute;
+        if (isDynamicRecord(body) && isDynamicRecord(body.schedule) && isString(body.schedule.time)) {
+          const parsed = parseClock(body.schedule.time);
+          if (!parsed) throw new Error("Use a clock time as HH:MM.");
+          hour = parsed.hour;
+          minute = parsed.minute;
+        }
+        const paused =
+          isDynamicRecord(body) && typeof body.active === "boolean" ? !body.active : existing.paused;
+        await api.deleteSchedule(routineId);
+        const created = await api.createSchedule({
+          name,
+          prompt,
+          hour,
+          minute,
+          timezone,
+          agentId,
+        });
+        const fresh = paused
+          ? (await api.setSchedulePaused(created.schedule.id, true)).schedule
+          : created.schedule;
+        return decode(scheduleToRoutine(fresh, agentId));
+      }
+      if (routineId && method === "DELETE" && !action) {
+        await api.deleteSchedule(routineId);
+        return decode(undefined);
+      }
+      if (routineId && method === "POST" && action === "test") {
+        throw new Error("Testing a routine is not available on this server yet. It still runs on its schedule.");
+      }
+      if (routineId && method === "GET" && action === "runs") {
+        return decode([]);
+      }
+      throw new Error("This routine action is not available on this server.");
+    }
+
     if (route === MCP_ROUTES.list && method === "GET") {
       return decode(await listMcpConfigs(api));
     }
@@ -450,7 +634,11 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
       ]);
       const provider = asProvider(settings.provider ? LOCAL_TO_CLIENT[settings.provider] : "claude");
       const model =
-        MODEL_OPTIONS.find((item) => item.provider === provider)?.id ?? MODEL_OPTIONS[0]?.id ?? "claude-sonnet-4-5";
+        (settings.model &&
+          MODEL_OPTIONS.find((item) => item.id === settings.model && item.provider === provider)?.id) ||
+        MODEL_OPTIONS.find((item) => item.provider === provider)?.id ||
+        MODEL_OPTIONS[0]?.id ||
+        "claude-sonnet-5-5";
       return agents.agents.map((agent) =>
         toSummary(
           agent,
@@ -523,6 +711,9 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
     agentAvatar: async (_agentId, avatarUrl) => avatarUrl,
     models: async () => MODEL_OPTIONS,
     status: () => buildStatus(api),
+    vertexLive: {
+      requestTicket: (agentId: string) => api.requestLiveTicket(agentId),
+    },
     channels: {
       ...channels,
       setChannelImage: async (input) =>
@@ -546,7 +737,11 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
       }
       const settings = await api.getSettings();
       const provider = asProvider(settings.provider ? LOCAL_TO_CLIENT[settings.provider] : "claude");
-      const model = MODEL_OPTIONS.find((item) => item.provider === provider)?.id ?? "claude-sonnet-4-5";
+      const model =
+        (settings.model &&
+          MODEL_OPTIONS.find((item) => item.id === settings.model && item.provider === provider)?.id) ||
+        MODEL_OPTIONS.find((item) => item.provider === provider)?.id ||
+        "claude-sonnet-5-5";
       return toSummary(created.agent, undefined, provider, model);
     },
     async duplicateAgent(agentId) {
@@ -560,7 +755,7 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
         title: source.title,
       });
       return {
-        agent: toSummary(created.agent, undefined, "claude", "claude-sonnet-4-5"),
+        agent: toSummary(created.agent, undefined, "claude", "claude-sonnet-5-5"),
         layout: { revision: 0, sections: [], order: ["people", "unassigned"], agentAssignments: {}, agentOrder: [] },
       };
     },
@@ -571,6 +766,28 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
         ...(input.description !== undefined ? { instructions: input.description } : {}),
         ...(input.avatarSeed ? { avatar: encodeAvatar(input) } : {}),
       });
+      if (input.provider || input.model) {
+        const providerId = input.provider ? String(input.provider) : "";
+        const local = providerId ? PROVIDER_TO_LOCAL[providerId] : undefined;
+        const settings = await api.getSettings();
+        const nextLocal = local ?? settings.provider;
+        if (!nextLocal) throw new Error("Add an API key in Settings before choosing a model.");
+        const hasKey =
+          settings.providerKeys?.[nextLocal] || (settings.keyPresent && settings.provider === nextLocal);
+        if (!hasKey) {
+          throw new Error(
+            nextLocal === "gemini"
+              ? "Add a Gemini API key in Settings first."
+              : nextLocal === "openai"
+                ? "Add an OpenAI API key in Settings first."
+                : "Add an Anthropic API key in Settings first.",
+          );
+        }
+        await api.saveSettings({
+          provider: nextLocal,
+          model: input.model ?? settings.model,
+        });
+      }
     },
     async deleteAgent(agentId) {
       await api.deleteAgent(agentId);

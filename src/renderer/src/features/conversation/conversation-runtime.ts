@@ -90,6 +90,7 @@ export interface ConversationRuntime {
   openUrl: OpenBotDesktopApi["openUrl"];
   askSideQuestion?: ((input: AskSideQuestionInput) => Promise<string>) | undefined;
   sideQuestionThreads?: boolean | undefined;
+  vertexLive?: { requestTicket: (agentId: string) => Promise<{ ticket: string; wsPath: string; agentName: string; system: string }> };
   liveVoice?: CodexLivePort | undefined;
   skillCatalog?: SkillCatalogCalls | undefined;
   withdrawFeedback?: ((input: { agentId: string; messageId: string }) => Promise<WithdrawFeedbackResult>) | undefined;

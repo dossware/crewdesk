@@ -71,10 +71,16 @@ services:
       WORKSPACE_OWNER_EMAIL: ${WORKSPACE_OWNER_EMAIL:-}
       # Optional test-only origin that replaces provider API hosts.
       WORKSPACE_PROVIDER_BASE_URL: ${WORKSPACE_PROVIDER_BASE_URL:-}
+      # Optional Vertex Gemini Live for the call button (GCE ADC or VERTEX_CREDENTIAL_FILE via host).
+      VERTEX_PROJECT: ${VERTEX_PROJECT:-}
+      VERTEX_LIVE_LOCATION: ${VERTEX_LIVE_LOCATION:-us-central1}
+      VERTEX_LIVE_MODEL: ${VERTEX_LIVE_MODEL:-gemini-live-2.5-flash-native-audio}
+      VERTEX_LIVE_PORT: "3101"
     volumes:
       - crewdesk-web:/data
     ports:
       - "${CREWDESK_BIND_ADDRESS:-127.0.0.1}:3100:3100"
+      - "${CREWDESK_BIND_ADDRESS:-127.0.0.1}:3101:3101"
     restart: unless-stopped
 
   crewdesk-signal:

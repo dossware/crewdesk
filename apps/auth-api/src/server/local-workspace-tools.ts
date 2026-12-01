@@ -148,7 +148,7 @@ export function buildAgentSystemPrompt(
     `Your name is ${agent.name}. You are a ${agent.scope} agent.`,
     own,
     roster,
-    "If someone asks about another agent, use this roster. You can also call list_agents or ask_agent to consult them.",
+    "Teammates can talk. When a task needs another specialty, call ask_agent with their name and a clear question, then relay their answer. In a group, prefer consulting the right teammate instead of guessing. Use list_agents if you need ids or names.",
     "Use web_search and fetch_url when you need current information from the public web.",
     "Use remember to store lasting facts, and recall to look up saved memories.",
     memoryBlock,
@@ -158,9 +158,16 @@ export function buildAgentSystemPrompt(
 }
 
 export function resolveRosterAgent(query: string, agents: readonly RosterAgent[]): RosterAgent | null {
-  const needle = query.trim().toLowerCase();
+  const raw = query.trim();
+  const needle = raw.toLowerCase();
   if (!needle) return null;
-  return agents.find((item) => item.id === query.trim() || item.name.toLowerCase() === needle) ?? null;
+  const exact =
+    agents.find((item) => item.id === raw) ?? agents.find((item) => item.name.toLowerCase() === needle) ?? null;
+  if (exact) return exact;
+  const partial = agents.filter(
+    (item) => item.name.toLowerCase().startsWith(needle) || item.name.toLowerCase().includes(needle),
+  );
+  return partial.length === 1 ? (partial[0] ?? null) : null;
 }
 
 export const DEFAULT_AVATAR = DEFAULT_FLAME_LOOK_ID;
@@ -190,11 +197,16 @@ export const WORKSPACE_TOOLS: ToolDefinition[] = [
   },
   {
     name: "create_group",
-    description: "Create a group chat room with two or more agents. Personal and shared agents can be mixed.",
+    description:
+      "Create a group chat room with two or more agents. Pass agent ids from list_agents, or agent names. Personal and shared agents can be mixed.",
     parameters: objectSchema(
       {
         name: { type: "string" },
-        agent_ids: { type: "array", items: { type: "string" } },
+        agent_ids: {
+          type: "array",
+          items: { type: "string" },
+          description: "Agent ids or exact agent names from list_agents",
+        },
       },
       ["name", "agent_ids"],
     ),
@@ -205,7 +217,11 @@ export const WORKSPACE_TOOLS: ToolDefinition[] = [
     parameters: objectSchema(
       {
         group_id: { type: "string" },
-        agent_ids: { type: "array", items: { type: "string" } },
+        agent_ids: {
+          type: "array",
+          items: { type: "string" },
+          description: "Agent ids or exact agent names from list_agents",
+        },
       },
       ["group_id", "agent_ids"],
     ),
@@ -276,7 +292,8 @@ export const WORKSPACE_TOOLS: ToolDefinition[] = [
   },
   {
     name: "list_agents",
-    description: "List the agents visible on this workspace, including each name, scope, and a short description.",
+    description:
+      "List the agents visible on this workspace, including each id, name, scope, and a short description. Use the id values with create_group and add_to_group.",
     parameters: objectSchema({}, []),
   },
   {
@@ -387,22 +404,66 @@ async function toolCreateAgent(input: DynamicRecord, ctx: WorkspaceToolContext):
   return { ...emptyEffects(`Created ${agent.scope} agent ${agent.name} (${agent.id}).`), agents: [agent] };
 }
 
+async function resolveAgentIds(
+  refs: string[] | null,
+  ctx: WorkspaceToolContext,
+): Promise<{ ids: string[] } | { error: string }> {
+  if (!refs || refs.length === 0) return { error: "Choose at least one agent." };
+  const visible = await ctx.listAgents();
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  const missing: string[] = [];
+  for (const ref of refs) {
+    const match = resolveRosterAgent(ref, visible);
+    if (!match) {
+      missing.push(ref);
+      continue;
+    }
+    if (!seen.has(match.id)) {
+      seen.add(match.id);
+      ids.push(match.id);
+    }
+  }
+  if (missing.length > 0) {
+    const roster = visible.map((agent) => `${agent.id}  ${agent.name}`).join("\n");
+    return {
+      error: `Agent not found: ${missing.join(", ")}. Visible agents:\n${roster || "(none)"}`,
+    };
+  }
+  return { ids };
+}
+
 async function toolCreateGroup(input: DynamicRecord, ctx: WorkspaceToolContext): Promise<ToolEffects> {
   const name = trimText(input.name, 80);
-  const agentIds = stringList(input.agent_ids);
+  const resolved = await resolveAgentIds(stringList(input.agent_ids), ctx);
+  if ("error" in resolved) return emptyEffects(resolved.error);
+  let agentIds = resolved.ids;
+  if (ctx.currentAgentId && !agentIds.includes(ctx.currentAgentId) && agentIds.length === 1) {
+    agentIds = [ctx.currentAgentId, ...agentIds];
+  }
   if (!name) return emptyEffects("Enter a name for the group.");
-  if (!agentIds || agentIds.length < 2) return emptyEffects("A group needs at least two agents.");
-  const group = await ctx.createGroup({ name, agentIds });
-  return { ...emptyEffects(`Created group ${group.name} (${group.id}).`), groups: [group] };
+  if (agentIds.length < 2) return emptyEffects("A group needs at least two agents.");
+  try {
+    const group = await ctx.createGroup({ name, agentIds });
+    return { ...emptyEffects(`Created group ${group.name} (${group.id}).`), groups: [group] };
+  } catch (error) {
+    const message = error instanceof Error && error.message ? error.message : "Could not create the group.";
+    return emptyEffects(message);
+  }
 }
 
 async function toolAddToGroup(input: DynamicRecord, ctx: WorkspaceToolContext): Promise<ToolEffects> {
   const groupId = trimText(input.group_id, 80);
-  const agentIds = stringList(input.agent_ids);
+  const resolved = await resolveAgentIds(stringList(input.agent_ids), ctx);
+  if ("error" in resolved) return emptyEffects(resolved.error);
   if (!groupId) return emptyEffects("Choose a group.");
-  if (!agentIds || agentIds.length === 0) return emptyEffects("Choose at least one agent to add.");
-  const group = await ctx.addToGroup({ groupId, agentIds });
-  return { ...emptyEffects(`Updated group ${group.name}.`), groups: [group] };
+  try {
+    const group = await ctx.addToGroup({ groupId, agentIds: resolved.ids });
+    return { ...emptyEffects(`Updated group ${group.name}.`), groups: [group] };
+  } catch (error) {
+    const message = error instanceof Error && error.message ? error.message : "Could not update the group.";
+    return emptyEffects(message);
+  }
 }
 
 async function toolStartTask(input: DynamicRecord, ctx: WorkspaceToolContext): Promise<ToolEffects> {
@@ -478,7 +539,7 @@ async function toolListAgents(ctx: WorkspaceToolContext): Promise<ToolEffects> {
   if (agents.length === 0) return emptyEffects("No agents are visible on this workspace.");
   const lines = agents.map((agent) => {
     const current = agent.id === ctx.currentAgentId ? " (you)" : "";
-    return `${agent.name}${current} (${agent.scope}): ${shortAgentDescription(agent.instructions)}`;
+    return `${agent.id}  ${agent.name}${current} (${agent.scope}): ${shortAgentDescription(agent.instructions)}`;
   });
   return emptyEffects(lines.join("\n"));
 }

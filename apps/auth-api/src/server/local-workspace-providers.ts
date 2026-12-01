@@ -9,10 +9,25 @@ export function isLocalProvider(value: unknown): value is LocalProvider {
 }
 
 export const PROVIDER_MODELS: Record<LocalProvider, string> = {
-  anthropic: "claude-sonnet-4-5",
+  anthropic: "claude-sonnet-5-5",
   openai: "gpt-4.1-mini",
   gemini: "gemini-2.0-flash",
 };
+
+const KNOWN_MODELS: Record<LocalProvider, readonly string[]> = {
+  anthropic: ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5", "claude-sonnet-4-5"],
+  openai: ["gpt-4.1", "gpt-4.1-mini"],
+  gemini: ["gemini-2.0-flash", "gemini-2.5-pro", "gemini-2.0-flash-lite"],
+};
+
+export function resolveProviderModel(provider: LocalProvider, model?: string | null): string {
+  const trimmed = typeof model === "string" ? model.trim() : "";
+  if (trimmed && KNOWN_MODELS[provider].includes(trimmed)) return trimmed;
+  if (trimmed && provider === "anthropic" && trimmed.startsWith("claude-")) return trimmed;
+  if (trimmed && provider === "openai" && (trimmed.startsWith("gpt-") || trimmed.startsWith("o"))) return trimmed;
+  if (trimmed && provider === "gemini" && trimmed.startsWith("gemini-")) return trimmed;
+  return PROVIDER_MODELS[provider];
+}
 
 export const PROVIDER_TIMEOUT_MS = 60_000;
 export const TOOL_ROUND_CAP = 8;
@@ -43,6 +58,7 @@ export interface ProviderBindings {
 export async function runToolLoop(options: {
   provider: LocalProvider;
   apiKey: string;
+  model?: string | null;
   instructions: string;
   history: ChatHistoryItem[];
   userMessage: string;
@@ -55,6 +71,7 @@ export async function runToolLoop(options: {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? PROVIDER_TIMEOUT_MS);
   const events: ProviderEvent[] = [...historyTurns(options.history), { kind: "user", content: options.userMessage }];
+  const model = resolveProviderModel(options.provider, options.model);
   try {
     const rounds = options.maxRounds ?? TOOL_ROUND_CAP;
     let lastText = "";
@@ -62,6 +79,7 @@ export async function runToolLoop(options: {
       const turn = await completeProviderTurn({
         provider: options.provider,
         apiKey: options.apiKey,
+        model,
         instructions: options.instructions,
         events,
         tools: options.tools,
@@ -95,6 +113,7 @@ interface CompletionTurn {
 async function completeProviderTurn(options: {
   provider: LocalProvider;
   apiKey: string;
+  model: string;
   instructions: string;
   events: ProviderEvent[];
   tools: ToolDefinition[];
@@ -119,6 +138,7 @@ function historyTurns(history: ChatHistoryItem[]): ProviderEvent[] {
 
 async function completeAnthropic(options: {
   apiKey: string;
+  model: string;
   instructions: string;
   events: ProviderEvent[];
   tools: ToolDefinition[];
@@ -146,8 +166,8 @@ async function completeAnthropic(options: {
     else messages.push({ role: "user", content: [result] });
   }
   const body = {
-    model: PROVIDER_MODELS.anthropic,
-    max_tokens: 2048,
+    model: options.model,
+    max_tokens: 8192,
     system: options.instructions,
     messages,
     ...(options.tools.length > 0
@@ -187,6 +207,7 @@ async function completeAnthropic(options: {
 
 async function completeOpenAi(options: {
   apiKey: string;
+  model: string;
   instructions: string;
   events: ProviderEvent[];
   tools: ToolDefinition[];
@@ -218,7 +239,7 @@ async function completeOpenAi(options: {
     messages.push({ role: "tool", tool_call_id: event.id, content: event.content });
   }
   const body = {
-    model: PROVIDER_MODELS.openai,
+    model: options.model,
     messages,
     ...(options.tools.length > 0
       ? {
@@ -254,6 +275,7 @@ async function completeOpenAi(options: {
 
 async function completeGemini(options: {
   apiKey: string;
+  model: string;
   instructions: string;
   events: ProviderEvent[];
   tools: ToolDefinition[];
@@ -297,7 +319,7 @@ async function completeGemini(options: {
         }
       : {}),
   };
-  const fallback = `https://generativelanguage.googleapis.com/v1beta/models/${PROVIDER_MODELS.gemini}:generateContent`;
+  const fallback = `https://generativelanguage.googleapis.com/v1beta/models/${options.model}:generateContent`;
   const response = await providerFetch({
     url: options.bindings.endpoint(fallback),
     headers: { "content-type": "application/json", "x-goog-api-key": options.apiKey },
@@ -350,7 +372,7 @@ async function providerFetch(options: {
     throw new ProviderError("The provider could not be reached.", 502);
   });
   const text = await response.text();
-  if (!response.ok) providerFailure(response.status);
+  if (!response.ok) providerFailure(response.status, text);
   try {
     const value = JSON.parse(text);
     return isDynamicRecord(value) ? value : null;
@@ -359,12 +381,28 @@ async function providerFetch(options: {
   }
 }
 
-function providerFailure(status: number): never {
+function providerFailure(status: number, body = ""): never {
+  const detail = providerErrorDetail(body);
   const message =
     status === 401 || status === 403
-      ? "The API key was refused. Check the key and provider."
+      ? detail ?? "The API key was refused. Check the key and provider."
       : status === 429
-        ? "The provider rate-limited the request. Try again in a moment."
-        : "The provider could not complete this request.";
+        ? detail ?? "The provider rate-limited the request. Try again in a moment."
+        : detail ?? "The provider could not complete this request.";
   throw new ProviderError(message, status >= 400 && status < 600 ? status : 502);
+}
+
+function providerErrorDetail(body: string): string | null {
+  const trimmed = body.trim();
+  if (!trimmed) return null;
+  try {
+    const value = JSON.parse(trimmed) as unknown;
+    if (!isDynamicRecord(value)) return trimmed.slice(0, 240);
+    const error = isDynamicRecord(value.error) ? value.error : value;
+    if (isString(error.message) && error.message.trim()) return error.message.trim().slice(0, 240);
+    if (isString(value.message) && value.message.trim()) return value.message.trim().slice(0, 240);
+  } catch {
+    // Keep a short raw body when the provider did not return JSON.
+  }
+  return trimmed.slice(0, 240);
 }

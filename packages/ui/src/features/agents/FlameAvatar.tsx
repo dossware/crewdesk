@@ -30,34 +30,46 @@ export const FLAME_SHAPE_LABELS: Record<FlameShape, { en: string; th: string }> 
   rogue: { en: "Rogue", th: "นักลอบ" },
 };
 
+/** Bold silhouettes: crest / horns / visor read at 28–40px. */
 const SHAPE_PATHS: Record<FlameShape, string> = {
   knight:
-    "M32 10c6.2 0 11 4.4 11 10v3l6.5 5.5V43c0 8.2-6.4 14.5-17.5 16.5C21.9 57.5 15.5 51.2 15.5 43V28.5L22 23v-3c0-5.6 4.8-10 10-10Z",
-  mage: "M32 7 46 22l-3 4 7 26c0 7.5-7.2 10.5-18 10.5S14 59.5 14 52l7-26-3-4Z",
+    "M32 4l7 8 9-2-2 10 8 6v14c0 11-8 18-22 20S10 51 10 40V26l8-6-2-10 9 2Z",
+  mage: "M32 3 49 21l-4 5 5 8 2 18c0 8-9 12-20 12S14 60 14 52l2-18 5-8-4-5Z",
   beast:
-    "M20 20 15 8l10 9c2-5 6-7 7-7 1 0 5 2 7 7l10-9-5 12c8 6 9 20 5 31-3 7.5-16 10-17 10s-14-2.5-17-10c-4-11-3-25 5-31Z",
-  rogue: "M29 11c7-2 14 4 12 11l7 6-1 24c-3 7-13 8-18 8s-13-3-15-9l-3-22 5-6c-2-8 4-13 13-12Z",
+    "M18 18 8 4l14 10c3-7 8-10 10-10s7 3 10 10L56 4 46 18c10 7 12 22 7 34-4 9-19 12-21 12s-17-3-21-12c-5-12-3-27 7-34Z",
+  rogue: "M22 8c10-6 22 1 22 12l10 5v8l-4 20c-3 9-16 11-22 11S14 62 12 52L8 32l4-7C10 15 14 10 22 8Z",
 };
 
-const EYE_LAYOUT: Record<FlameShape, { left: [number, number]; right: [number, number]; rx: number; ry: number }> = {
-  knight: { left: [26, 22.5], right: [38, 22.5], rx: 2.1, ry: 1.15 },
-  mage: { left: [25.5, 28], right: [38.5, 28], rx: 2.1, ry: 2.8 },
-  beast: { left: [24, 28], right: [40, 28], rx: 2.6, ry: 2.2 },
-  rogue: { left: [27, 26], right: [38.5, 25.2], rx: 1.9, ry: 2.4 },
+const CREST_PATHS: Record<FlameShape, string | null> = {
+  knight: "M22 18h20l-2 5H24Z",
+  mage: "M32 10l6 9H26Z",
+  beast: "M20 22c4-3 8-4 12-4s8 1 12 4c-3 2-7 3-12 3s-9-1-12-3Z",
+  rogue: "M18 20c5-2 10-1 14 2 4-3 9-4 14-2-4 4-9 6-14 6s-10-2-14-6Z",
 };
 
-const AURA_RINGS = [28, 22];
+const EYE_LAYOUT: Record<
+  FlameShape,
+  { left: [number, number]; right: [number, number]; rx: number; ry: number; slit?: boolean }
+> = {
+  knight: { left: [25, 27], right: [39, 27], rx: 3.2, ry: 1.35, slit: true },
+  mage: { left: [24.5, 30], right: [39.5, 30], rx: 2.6, ry: 3.4 },
+  beast: { left: [23, 30], right: [41, 30], rx: 3.1, ry: 2.4 },
+  rogue: { left: [26, 28], right: [39, 27], rx: 2.4, ry: 2.8 },
+};
+
+const AURA_RINGS = [29, 23, 17];
 const BLAZE_PATHS = [
-  "M18 46c-3-11 2-20 8-26-6 11 4 13 2 24-4 1-8 2-10 2Z",
-  "M32 6c-7 11-4 22 0 30 4-8 8-16 2-30Z",
-  "M46 46c3-12-3-21-8-27 6 12-4 14-2 25 4 1 8 2 10 2Z",
-  "M24 50c-2-8 0-14 4-18-3 8 3 9 1 18Z",
-  "M40 50c2-8 0-14-4-18 3 8-3 9-1 18Z",
+  "M14 48c-4-14 1-24 9-31-7 13 5 15 2 28-4 1-8 3-11 3Z",
+  "M32 2c-9 13-5 26 0 36 5-10 10-20 2-36Z",
+  "M50 48c4-14-2-24-9-31 7 14-5 16-2 29 4 1 8 2 11 2Z",
+  "M22 52c-3-10 0-17 5-22-4 10 4 11 1 22Z",
+  "M42 52c3-10 0-17-5-22 4 10-4 11-1 22Z",
 ];
 const WISP_PATHS = [
-  "M12 40c6-10 8-18 4-28 8 8 8 18 2 28Z",
-  "M52 38c-6-9-6-18-1-28-8 7-9 17-3 28Z",
-  "M22 14c-4-8 2-12 8-12-6 5-4 10-2 12Z",
+  "M8 42c8-12 10-22 4-34 11 9 11 22 3 34Z",
+  "M56 40c-8-11-7-22 0-34-11 8-12 21-4 34Z",
+  "M20 10c-5-10 3-14 10-14-7 6-5 12-2 14Z",
+  "M44 12c5-9-2-13-8-13 6 5 5 11 2 13Z",
 ];
 
 export function resolveLook(look: AgentLook | string | null | undefined): AgentLook {
@@ -75,6 +87,7 @@ export function FlameAvatar(props: {
 }): JSX.Element {
   const id = createUniqueId();
   const look = () => resolveLook(props.look ?? props.variant);
+  const eyes = () => EYE_LAYOUT[look().shape];
   return (
     <span
       class={`flame-avatar flame-avatar-${props.size ?? "md"} flame-color-${look().color}${props.class ? ` ${props.class}` : ""}`}
@@ -87,23 +100,35 @@ export function FlameAvatar(props: {
       <svg viewBox="0 0 64 64" class="flame-avatar-svg">
         <title>{props.title ?? `${look().style}.${look().color}.${look().shape}`}</title>
         <defs>
-          <radialGradient id={`${id}-glow`} cx="50%" cy="58%" r="54%">
-            <stop offset="0%" stop-color="var(--flame-hot)" stop-opacity="0.95" />
-            <stop offset="55%" stop-color="var(--flame)" stop-opacity="0.5" />
+          <radialGradient id={`${id}-glow`} cx="50%" cy="58%" r="58%">
+            <stop offset="0%" stop-color="var(--flame-hot)" stop-opacity="1" />
+            <stop offset="45%" stop-color="var(--flame)" stop-opacity="0.55" />
             <stop offset="100%" stop-color="var(--flame)" stop-opacity="0" />
           </radialGradient>
-          <linearGradient id={`${id}-body`} x1="32" y1="10" x2="32" y2="60" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#1c1e26" />
-            <stop offset="55%" stop-color="#0b0c10" />
-            <stop offset="100%" stop-color="#050507" />
+          <linearGradient id={`${id}-body`} x1="32" y1="6" x2="32" y2="62" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#2a2e3a" />
+            <stop offset="40%" stop-color="#12141c" />
+            <stop offset="100%" stop-color="#050608" />
           </linearGradient>
-          <filter id={`${id}-soft`} x="-25%" y="-25%" width="150%" height="150%">
-            <feGaussianBlur stdDeviation="1.2" />
+          <radialGradient id={`${id}-eye`} cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95" />
+            <stop offset="35%" stop-color="var(--eye)" stop-opacity="1" />
+            <stop offset="100%" stop-color="var(--flame-hot)" stop-opacity="0.85" />
+          </radialGradient>
+          <filter id={`${id}-soft`} x="-35%" y="-35%" width="170%" height="170%">
+            <feGaussianBlur stdDeviation="1.4" />
+          </filter>
+          <filter id={`${id}-eye-glow`} x="-80%" y="-80%" width="260%" height="260%">
+            <feGaussianBlur stdDeviation="1.8" result="b" />
+            <feMerge>
+              <feMergeNode in="b" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
           </filter>
         </defs>
         <Show when={look().style === "aura"}>
           <g class="flame-style-aura">
-            <circle cx="32" cy="34" r="30" fill={`url(#${id}-glow)`} class="flame-avatar-halo" />
+            <circle cx="32" cy="34" r="31" fill={`url(#${id}-glow)`} class="flame-avatar-halo" />
             <For each={AURA_RINGS}>
               {(radius) => (
                 <circle
@@ -113,8 +138,8 @@ export function FlameAvatar(props: {
                   r={radius}
                   fill="none"
                   stroke="var(--flame-hot)"
-                  stroke-opacity="0.28"
-                  stroke-width="1.2"
+                  stroke-opacity="0.34"
+                  stroke-width="1.35"
                 />
               )}
             </For>
@@ -122,7 +147,7 @@ export function FlameAvatar(props: {
         </Show>
         <Show when={look().style === "blaze"}>
           <g class="flame-style-blaze" filter={`url(#${id}-soft)`}>
-            <circle cx="32" cy="36" r="24" fill={`url(#${id}-glow)`} class="flame-avatar-halo" />
+            <circle cx="32" cy="36" r="26" fill={`url(#${id}-glow)`} class="flame-avatar-halo" />
             <For each={BLAZE_PATHS}>
               {(d, index) => <path class={`flame-wisp flame-wisp-${String.fromCharCode(97 + index())}`} d={d} />}
             </For>
@@ -130,7 +155,7 @@ export function FlameAvatar(props: {
         </Show>
         <Show when={look().style === "wisps"}>
           <g class="flame-style-wisps" filter={`url(#${id}-soft)`}>
-            <circle cx="32" cy="36" r="22" fill={`url(#${id}-glow)`} class="flame-avatar-halo" />
+            <circle cx="32" cy="36" r="24" fill={`url(#${id}-glow)`} class="flame-avatar-halo" />
             <For each={WISP_PATHS}>
               {(d, index) => (
                 <path class={`flame-wisp flame-trail flame-wisp-${String.fromCharCode(97 + index())}`} d={d} />
@@ -144,21 +169,26 @@ export function FlameAvatar(props: {
           d={SHAPE_PATHS[look().shape]}
           fill="none"
           stroke="var(--flame-hot)"
-          stroke-opacity="0.38"
-          stroke-width="1.15"
+          stroke-opacity="0.55"
+          stroke-width="1.35"
         />
-        <g class="flame-avatar-eyes">
+        <Show when={CREST_PATHS[look().shape]}>
+          {(crest) => <path class="flame-avatar-crest" d={crest()} fill="var(--flame-hot)" fill-opacity="0.22" />}
+        </Show>
+        <g class="flame-avatar-eyes" filter={`url(#${id}-eye-glow)`}>
           <ellipse
-            cx={EYE_LAYOUT[look().shape].left[0]}
-            cy={EYE_LAYOUT[look().shape].left[1]}
-            rx={EYE_LAYOUT[look().shape].rx}
-            ry={EYE_LAYOUT[look().shape].ry}
+            cx={eyes().left[0]}
+            cy={eyes().left[1]}
+            rx={eyes().rx}
+            ry={eyes().ry}
+            fill={`url(#${id}-eye)`}
           />
           <ellipse
-            cx={EYE_LAYOUT[look().shape].right[0]}
-            cy={EYE_LAYOUT[look().shape].right[1]}
-            rx={EYE_LAYOUT[look().shape].rx}
-            ry={EYE_LAYOUT[look().shape].ry}
+            cx={eyes().right[0]}
+            cy={eyes().right[1]}
+            rx={eyes().rx}
+            ry={eyes().ry}
+            fill={`url(#${id}-eye)`}
           />
         </g>
       </svg>

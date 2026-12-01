@@ -89,6 +89,13 @@ echo "[crewdesk-web] database migrations applied"
 # workerd does not run cron triggers by itself: call them as Cloudflare would (see cron.mjs).
 node "$APP_DIR/cron.mjs" "$PORT" &
 
-echo "[crewdesk-web] listening on $PUBLIC_URL (port $PORT)"
+# Vertex Gemini Live (call button) — uses GCE metadata ADC + WORKSPACE_KEY_SECRET tickets.
+export VERTEX_LIVE_PORT=${VERTEX_LIVE_PORT:-3101}
+export VERTEX_PROJECT=${VERTEX_PROJECT:-}
+export VERTEX_LIVE_LOCATION=${VERTEX_LIVE_LOCATION:-${VERTEX_LOCATION:-us-central1}}
+export VERTEX_LIVE_MODEL=${VERTEX_LIVE_MODEL:-gemini-live-2.5-flash-native-audio}
+node "$APP_DIR/vertex-live.mjs" &
+
+echo "[crewdesk-web] listening on $PUBLIC_URL (port $PORT); vertex-live on $VERTEX_LIVE_PORT"
 exec "$WRANGLER" dev -c "$CONFIG" --local --ip 0.0.0.0 --port "$PORT" --persist-to "$DATA_DIR/state" \
   --test-scheduled --show-interactive-dev-session=false --log-level "${WRANGLER_LOG_LEVEL:-warn}"

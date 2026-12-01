@@ -160,6 +160,127 @@ async function insertVersion(db: WorkflowDb, row: WorkflowRecord, kind: "create"
   );
 }
 
+
+type GraphNode = { id: string; kind: string; fields: Record<string, unknown> };
+type GraphEdge = { id: string; from: string; to: string };
+
+function asGraphNodes(graph: WorkflowGraph): GraphNode[] {
+  const nodes: GraphNode[] = [];
+  for (const raw of graph.nodes) {
+    if (!isDynamicRecord(raw) || !isString(raw.id) || !isString(raw.kind)) continue;
+    const fields: Record<string, unknown> = {};
+    if (isDynamicRecord(raw.fields)) {
+      for (const [key, value] of Object.entries(raw.fields)) fields[key] = value;
+    }
+    nodes.push({ id: raw.id, kind: raw.kind, fields });
+  }
+  return nodes;
+}
+
+function asGraphEdges(graph: WorkflowGraph): GraphEdge[] {
+  const edges: GraphEdge[] = [];
+  for (const raw of graph.edges) {
+    if (!isDynamicRecord(raw) || !isString(raw.id) || !isString(raw.from) || !isString(raw.to)) continue;
+    edges.push({ id: raw.id, from: raw.from, to: raw.to });
+  }
+  return edges;
+}
+
+function fieldString(fields: Record<string, unknown>, key: string): string {
+  const value = fields[key];
+  return isString(value) ? value.trim() : "";
+}
+
+function topologicalOrder(nodes: GraphNode[], edges: GraphEdge[], startId: string | null): GraphNode[] {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const outgoing = new Map<string, string[]>();
+  const indegree = new Map<string, number>();
+  for (const node of nodes) {
+    outgoing.set(node.id, []);
+    indegree.set(node.id, 0);
+  }
+  for (const edge of edges) {
+    if (!byId.has(edge.from) || !byId.has(edge.to)) continue;
+    outgoing.get(edge.from)!.push(edge.to);
+    indegree.set(edge.to, (indegree.get(edge.to) ?? 0) + 1);
+  }
+  const queue: string[] = [];
+  if (startId && byId.has(startId)) {
+    queue.push(startId);
+  } else {
+    for (const node of nodes) {
+      if ((indegree.get(node.id) ?? 0) === 0) queue.push(node.id);
+    }
+  }
+  const seen = new Set<string>();
+  const ordered: GraphNode[] = [];
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const node = byId.get(id);
+    if (node) ordered.push(node);
+    for (const next of outgoing.get(id) ?? []) {
+      if (!seen.has(next)) queue.push(next);
+    }
+  }
+  return ordered;
+}
+
+function publicStep(row: {
+  id: string;
+  workflow_id: string;
+  run_id: string;
+  node_id: string;
+  attempt: number;
+  agent_id: string | null;
+  status: string;
+  output: string | null;
+  branch: string | null;
+  error: string | null;
+  started_at: string | null;
+  ended_at: string | null;
+}) {
+  return {
+    id: row.id,
+    workflowId: row.workflow_id,
+    runId: row.run_id,
+    nodeId: row.node_id,
+    attempt: row.attempt,
+    agentId: row.agent_id,
+    status: row.status,
+    output: row.output,
+    branch: row.branch,
+    error: row.error,
+    startedAt: row.started_at,
+    endedAt: row.ended_at,
+  };
+}
+
+function publicRun(row: {
+  id: string;
+  workflow_id: string;
+  number: number;
+  trigger_node_id: string | null;
+  source: string;
+  status: string;
+  error: string | null;
+  started_at: string;
+  ended_at: string | null;
+}) {
+  return {
+    id: row.id,
+    workflowId: row.workflow_id,
+    number: row.number,
+    triggerNodeId: row.trigger_node_id,
+    source: row.source,
+    status: row.status,
+    error: row.error,
+    startedAt: row.started_at,
+    endedAt: row.ended_at,
+  };
+}
+
 const UNSUPPORTED_RUN = "Running a workflow is not available on this server yet.";
 
 export async function handleLocalWorkflows(input: {
@@ -168,6 +289,7 @@ export async function handleLocalWorkflows(input: {
   path: string;
   method: string;
   body: unknown;
+  runAgent?: (agentId: string, prompt: string) => Promise<string>;
 }): Promise<Response | null> {
   if (!input.path.startsWith("v1/local/workflows")) return null;
   if (input.method !== "POST" && input.method !== "GET") {
@@ -315,9 +437,6 @@ export async function handleLocalWorkflows(input: {
     return json(workflowDetail(next));
   }
 
-  if (action === "runs") {
-    return json({ runs: [], soloSteps: [], nextBefore: null });
-  }
 
   if (action === "rotate-webhook-secret") {
     if (!workflowId || !isString(body.nodeId) || !body.nodeId) {
@@ -344,14 +463,251 @@ export async function handleLocalWorkflows(input: {
     return json({ secret });
   }
 
+  if (action === "runs") {
+    if (!workflowId) return workflowFailure(400, "invalid_id", "Choose a workflow.");
+    const limit = typeof body.limit === "number" && Number.isSafeInteger(body.limit) ? Math.min(50, Math.max(1, body.limit)) : 20;
+    const runs = (
+      await input.db.all(
+        "SELECT id, workflow_id, number, trigger_node_id, source, status, error, started_at, ended_at FROM local_workspace_workflow_runs WHERE workflow_id = ? AND user_id = ? ORDER BY number DESC LIMIT ?",
+        workflowId,
+        input.userId,
+        limit,
+      )
+    ) as Array<Record<string, unknown>>;
+    const details = [];
+    for (const run of runs) {
+      if (!isString(run.id)) continue;
+      const steps = (
+        await input.db.all(
+          "SELECT id, workflow_id, run_id, node_id, attempt, agent_id, status, output, branch, error, started_at, ended_at FROM local_workspace_workflow_steps WHERE run_id = ? ORDER BY started_at ASC",
+          run.id,
+        )
+      ) as Array<Record<string, unknown>>;
+      details.push({
+        run: publicRun({
+          id: String(run.id),
+          workflow_id: String(run.workflow_id),
+          number: Number(run.number),
+          trigger_node_id: isString(run.trigger_node_id) ? run.trigger_node_id : null,
+          source: String(run.source),
+          status: String(run.status),
+          error: isString(run.error) ? run.error : null,
+          started_at: String(run.started_at),
+          ended_at: isString(run.ended_at) ? run.ended_at : null,
+        }),
+        steps: steps.map((step) =>
+          publicStep({
+            id: String(step.id),
+            workflow_id: String(step.workflow_id),
+            run_id: String(step.run_id),
+            node_id: String(step.node_id),
+            attempt: Number(step.attempt) || 1,
+            agent_id: isString(step.agent_id) ? step.agent_id : null,
+            status: String(step.status),
+            output: isString(step.output) ? step.output : null,
+            branch: isString(step.branch) ? step.branch : null,
+            error: isString(step.error) ? step.error : null,
+            started_at: isString(step.started_at) ? step.started_at : null,
+            ended_at: isString(step.ended_at) ? step.ended_at : null,
+          }),
+        ),
+      });
+    }
+    return json({ runs: details, soloSteps: [], nextBefore: null });
+  }
+
+  if (action === "run") {
+    const runId = isString(body.runId) ? body.runId : "";
+    if (!runId) return workflowFailure(400, "invalid_id", "Choose a run.");
+    const run = (await input.db.first(
+      "SELECT id, workflow_id, number, trigger_node_id, source, status, error, started_at, ended_at FROM local_workspace_workflow_runs WHERE id = ? AND user_id = ?",
+      runId,
+      input.userId,
+    )) as Record<string, unknown> | null;
+    if (!run || !isString(run.id)) return workflowFailure(404, "not_found", "That run was not found.");
+    const steps = (
+      await input.db.all(
+        "SELECT id, workflow_id, run_id, node_id, attempt, agent_id, status, output, branch, error, started_at, ended_at FROM local_workspace_workflow_steps WHERE run_id = ? ORDER BY started_at ASC",
+        run.id,
+      )
+    ) as Array<Record<string, unknown>>;
+    return json({
+      run: publicRun({
+        id: String(run.id),
+        workflow_id: String(run.workflow_id),
+        number: Number(run.number),
+        trigger_node_id: isString(run.trigger_node_id) ? run.trigger_node_id : null,
+        source: String(run.source),
+        status: String(run.status),
+        error: isString(run.error) ? run.error : null,
+        started_at: String(run.started_at),
+        ended_at: isString(run.ended_at) ? run.ended_at : null,
+      }),
+      steps: steps.map((step) =>
+        publicStep({
+          id: String(step.id),
+          workflow_id: String(step.workflow_id),
+          run_id: String(step.run_id),
+          node_id: String(step.node_id),
+          attempt: Number(step.attempt) || 1,
+          agent_id: isString(step.agent_id) ? step.agent_id : null,
+          status: String(step.status),
+          output: isString(step.output) ? step.output : null,
+          branch: isString(step.branch) ? step.branch : null,
+          error: isString(step.error) ? step.error : null,
+          started_at: isString(step.started_at) ? step.started_at : null,
+          ended_at: isString(step.ended_at) ? step.ended_at : null,
+        }),
+      ),
+    });
+  }
+
+  if (action === "start-run") {
+    if (!workflowId) return workflowFailure(400, "invalid_id", "Choose a workflow.");
+    const requestId = isString(body.requestId) ? body.requestId : "";
+    if (!requestId) return workflowFailure(400, "invalid_id", "Missing request id.");
+    const existing = (await input.db.first(
+      "SELECT id FROM local_workspace_workflow_runs WHERE user_id = ? AND request_id = ?",
+      input.userId,
+      requestId,
+    )) as { id?: string } | null;
+    if (existing && isString(existing.id)) {
+      const rerunBody = { runId: existing.id };
+      const nested = await handleLocalWorkflows({ ...input, path: "v1/local/workflows/run", body: rerunBody });
+      return nested ?? workflowFailure(404, "not_found", "That run was not found.");
+    }
+    const row = await loadWorkflow(input.db, input.userId, workflowId);
+    if (!row) return workflowFailure(404, "not_found", "That workflow was not found.");
+    const graph = parseWorkflowGraph(row.graph_json);
+    const nodes = asGraphNodes(graph);
+    const edges = asGraphEdges(graph);
+    if (nodes.length === 0) return workflowFailure(400, "invalid_graph", "Add at least one step before running.");
+    const fromNodeId = isString(body.fromNodeId) ? body.fromNodeId : null;
+    const order = topologicalOrder(nodes, edges, fromNodeId);
+    const startedAt = new Date().toISOString();
+    const runId = crypto.randomUUID();
+    const countRow = (await input.db.first(
+      "SELECT COUNT(*) AS n FROM local_workspace_workflow_runs WHERE workflow_id = ?",
+      workflowId,
+    )) as { n?: number } | null;
+    const number = Number(countRow?.n ?? 0) + 1;
+    const triggerNode = order.find((node) => node.kind === "schedule" || node.kind === "trigger" || node.kind === "webhook") ?? order[0] ?? null;
+    await input.db.run(
+      "INSERT INTO local_workspace_workflow_runs (id, workflow_id, user_id, number, trigger_node_id, source, status, error, started_at, ended_at, request_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      runId,
+      workflowId,
+      input.userId,
+      number,
+      triggerNode?.id ?? null,
+      "manual",
+      "running",
+      null,
+      startedAt,
+      null,
+      requestId,
+    );
+
+    const stepRows: ReturnType<typeof publicStep>[] = [];
+    let carry = "";
+    let failed: string | null = null;
+    for (const node of order) {
+      const stepId = crypto.randomUUID();
+      const stepStarted = new Date().toISOString();
+      const agentId = fieldString(node.fields, "agentId") || null;
+      let status = "succeeded";
+      let output: string | null = null;
+      let error: string | null = null;
+      try {
+        if (node.kind === "schedule" || node.kind === "trigger" || node.kind === "webhook" || node.kind === "manual") {
+          output = carry || "Triggered";
+        } else if (node.kind === "prompt") {
+          const prompt = fieldString(node.fields, "prompt") || fieldString(node.fields, "task");
+          carry = [carry, prompt].filter(Boolean).join("\n\n");
+          output = prompt || carry;
+        } else if (node.kind === "agent" || node.kind === "llm") {
+          const task = fieldString(node.fields, "task") || fieldString(node.fields, "prompt");
+          const prompt = [carry, task].filter(Boolean).join("\n\n") || "Continue the workflow.";
+          if (!agentId) throw new Error("Choose an agent for this step.");
+          if (!input.runAgent) throw new Error(UNSUPPORTED_RUN);
+          output = await input.runAgent(agentId, prompt);
+          carry = output;
+        } else if (node.kind === "output" || node.kind === "notify" || node.kind === "channel") {
+          output = carry || fieldString(node.fields, "title") || "Done";
+        } else {
+          // Unknown node: pass through so simple graphs still finish.
+          output = carry || `${node.kind} skipped`;
+        }
+      } catch (err) {
+        status = "failed";
+        error = err instanceof Error && err.message ? err.message : "Step failed.";
+        failed = error;
+        output = null;
+      }
+      const stepEnded = new Date().toISOString();
+      await input.db.run(
+        "INSERT INTO local_workspace_workflow_steps (id, workflow_id, run_id, node_id, attempt, agent_id, status, output, branch, error, started_at, ended_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        stepId,
+        workflowId,
+        runId,
+        node.id,
+        1,
+        agentId,
+        status,
+        output,
+        null,
+        error,
+        stepStarted,
+        stepEnded,
+      );
+      stepRows.push(
+        publicStep({
+          id: stepId,
+          workflow_id: workflowId,
+          run_id: runId,
+          node_id: node.id,
+          attempt: 1,
+          agent_id: agentId,
+          status,
+          output,
+          branch: null,
+          error,
+          started_at: stepStarted,
+          ended_at: stepEnded,
+        }),
+      );
+      if (failed) break;
+    }
+    const endedAt = new Date().toISOString();
+    const runStatus = failed ? "failed" : "succeeded";
+    await input.db.run(
+      "UPDATE local_workspace_workflow_runs SET status = ?, error = ?, ended_at = ? WHERE id = ?",
+      runStatus,
+      failed,
+      endedAt,
+      runId,
+    );
+    return json({
+      run: publicRun({
+        id: runId,
+        workflow_id: workflowId,
+        number,
+        trigger_node_id: triggerNode?.id ?? null,
+        source: "manual",
+        status: runStatus,
+        error: failed,
+        started_at: startedAt,
+        ended_at: endedAt,
+      }),
+      steps: stepRows,
+    });
+  }
+
   if (
-    action === "start-run" ||
     action === "run-step" ||
     action === "stop-step" ||
     action === "stop-run" ||
     action === "retry-step" ||
-    action === "decide" ||
-    action === "run"
+    action === "decide"
   ) {
     return workflowFailure(501, "unsupported", UNSUPPORTED_RUN);
   }

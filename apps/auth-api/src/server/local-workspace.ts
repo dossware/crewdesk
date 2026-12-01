@@ -99,6 +99,13 @@ interface SettingsRow {
   key_ciphertext: string;
   key_iv: string;
   key_last4: string;
+  model: string | null;
+}
+interface ProviderKeyRow {
+  provider: string;
+  key_ciphertext: string;
+  key_iv: string;
+  key_last4: string;
 }
 interface SearchSettingsRow {
   provider: string;
@@ -279,6 +286,13 @@ function encryptionSecret(bindings: Partial<WorkerBindings>): string | null {
   return secret.length >= 16 ? secret : null;
 }
 
+
+function unwrapProviderFailure(error: unknown): unknown {
+  if (error instanceof ProviderError) return error;
+  if (error instanceof Error && error.cause !== undefined) return unwrapProviderFailure(error.cause);
+  return error;
+}
+
 function providerEndpoint(bindings: Partial<WorkerBindings>, fallback: string): string {
   const base = bindings.WORKSPACE_PROVIDER_BASE_URL?.trim();
   if (!base) return fallback;
@@ -402,8 +416,76 @@ function publicMcp(row: McpRow, agentIds: string[]) {
 async function loadSettings(database: D1Database, userId: string): Promise<SettingsRow | null> {
   return queryFirst<SettingsRow>(
     database,
-    "SELECT provider, key_ciphertext, key_iv, key_last4 FROM local_workspace_settings WHERE user_id = ?",
+    "SELECT provider, key_ciphertext, key_iv, key_last4, model FROM local_workspace_settings WHERE user_id = ?",
     userId,
+  );
+}
+
+async function loadProviderKey(
+  database: D1Database,
+  userId: string,
+  provider: LocalProvider,
+): Promise<ProviderKeyRow | null> {
+  const keyed = await queryFirst<ProviderKeyRow>(
+    database,
+    "SELECT provider, key_ciphertext, key_iv, key_last4 FROM local_workspace_provider_keys WHERE user_id = ? AND provider = ?",
+    userId,
+    provider,
+  );
+  if (keyed) return keyed;
+  const settings = await loadSettings(database, userId);
+  if (settings && settings.provider === provider) {
+    return {
+      provider: settings.provider,
+      key_ciphertext: settings.key_ciphertext,
+      key_iv: settings.key_iv,
+      key_last4: settings.key_last4,
+    };
+  }
+  return null;
+}
+
+async function listProviderKeyFlags(
+  database: D1Database,
+  userId: string,
+): Promise<Record<LocalProvider, boolean>> {
+  const flags: Record<LocalProvider, boolean> = { anthropic: false, openai: false, gemini: false };
+  const rows = await queryAll<{ provider: string }>(
+    database,
+    "SELECT provider FROM local_workspace_provider_keys WHERE user_id = ?",
+    userId,
+  );
+  for (const row of rows) {
+    if (isLocalProvider(row.provider)) flags[row.provider] = true;
+  }
+  const settings = await loadSettings(database, userId);
+  if (settings && isLocalProvider(settings.provider)) flags[settings.provider] = true;
+  return flags;
+}
+
+async function upsertProviderKey(
+  database: D1Database,
+  userId: string,
+  provider: LocalProvider,
+  sealed: { ciphertext: string; iv: string },
+  suffix: string,
+  now: number,
+): Promise<void> {
+  await queryRun(
+    database,
+    `INSERT INTO local_workspace_provider_keys (user_id, provider, key_ciphertext, key_iv, key_last4, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(user_id, provider) DO UPDATE SET
+         key_ciphertext = excluded.key_ciphertext,
+         key_iv = excluded.key_iv,
+         key_last4 = excluded.key_last4,
+         updated_at = excluded.updated_at`,
+    userId,
+    provider,
+    sealed.ciphertext,
+    sealed.iv,
+    suffix,
+    now,
   );
 }
 
@@ -854,6 +936,7 @@ function createToolContext(options: {
   askDepth?: number;
   provider?: LocalProvider;
   apiKey?: string;
+  model?: string | null;
   scheduleTask: (task: TaskRow) => void;
 }): WorkspaceToolContext {
   const { database, bindings, userId, isAdmin, secret } = options;
@@ -891,6 +974,7 @@ function createToolContext(options: {
       return runToolLoop({
         provider: options.provider,
         apiKey: options.apiKey,
+        model: options.model,
         instructions,
         history: [],
         userMessage: from ? `${from.name} asked you: ${message}` : message,
@@ -1141,6 +1225,7 @@ function jobHooksFor(
       return runToolLoop({
         provider: settings.provider,
         apiKey,
+        model: settings.model,
         instructions,
         history: [],
         userMessage: taskStepPrompt(task),
@@ -1287,13 +1372,50 @@ export const handleLocalWorkspace: (
     for (const task of pendingTasks) launchTask(bindings, userId, secret, task.id);
   };
 
+  if (path === "v1/local/live/ticket" && request.method === "POST") {
+    const body = yield* readJsonObject(request);
+    const agentId = isString(body.agentId) ? body.agentId.trim() : "";
+    if (!agentId) return failure(400, "invalid_agent", "Choose an agent for the call.");
+    const agent = yield* Effect.tryPromise(() => requireVisibleAgent(database, userId, agentId));
+    if (!agent) return failure(404, "not_found", "The agent was not found.");
+    const exp = Date.now() + 60_000;
+    const payload = JSON.stringify({ sub: userId, agentId: agent.id, exp });
+    const payloadB64 = btoa(payload).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+    const key = yield* Effect.tryPromise(async () => {
+      const raw = new TextEncoder().encode(secret);
+      return crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    });
+    const sigBuf = yield* Effect.tryPromise(() =>
+      crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payloadB64)),
+    );
+    const sig = btoa(String.fromCharCode(...new Uint8Array(sigBuf)))
+      .replaceAll("+", "-")
+      .replaceAll("/", "_")
+      .replaceAll("=", "");
+    return json({
+      ticket: `${payloadB64}.${sig}`,
+      expiresAt: exp,
+      agentId: agent.id,
+      agentName: agent.name,
+      system: agent.instructions || "",
+      wsPath: "/v1/local/live",
+    });
+  }
+
+  if (path === "v1/local/live/status" && request.method === "GET") {
+    return json({ enabled: true, provider: "vertex", model: "gemini-live-2.5-flash-native-audio" });
+  }
+
   if (path === "v1/local/settings" && request.method === "GET") {
     const row = yield* Effect.tryPromise(() => loadSettings(database, userId));
     const search = yield* Effect.tryPromise(() => loadSearchSettings(database, userId));
+    const providerKeys = yield* Effect.tryPromise(() => listProviderKeyFlags(database, userId));
     return json({
       provider: row && isLocalProvider(row.provider) ? row.provider : null,
+      model: row?.model ?? null,
       keyPresent: Boolean(row),
       keyLast4: row?.key_last4 ?? null,
+      providerKeys,
       isAdmin,
       ...publicSearchSettings(search),
     });
@@ -1303,53 +1425,99 @@ export const handleLocalWorkspace: (
     const body = yield* readJsonObject(request);
     if (!isLocalProvider(body.provider)) return failure(400, "invalid_provider", "Choose Anthropic, Gemini or OpenAI.");
     const apiKey = trimKey(body.apiKey);
+    const model =
+      body.model === undefined || body.model === null
+        ? undefined
+        : isString(body.model)
+          ? body.model.trim() || null
+          : null;
+    if (body.model !== undefined && body.model !== null && !isString(body.model)) {
+      return failure(400, "invalid_model", "Choose a valid model id.");
+    }
     const existing = yield* Effect.tryPromise(() => loadSettings(database, userId));
-    if (!apiKey && !existing) return failure(400, "invalid_key", "Enter an API key.");
     const now = Date.now();
     if (apiKey) {
       const sealed = yield* Effect.tryPromise(() => encryptApiKey(secret, apiKey));
+      const suffix = last4(apiKey);
+      yield* Effect.tryPromise(() => upsertProviderKey(database, userId, body.provider, sealed, suffix, now));
+      const nextModel = model === undefined ? existing?.model ?? null : model;
       yield* Effect.tryPromise(() =>
         queryRun(
           database,
-          `INSERT INTO local_workspace_settings (user_id, provider, key_ciphertext, key_iv, key_last4, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?)
+          `INSERT INTO local_workspace_settings (user_id, provider, key_ciphertext, key_iv, key_last4, model, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(user_id) DO UPDATE SET
                provider = excluded.provider,
                key_ciphertext = excluded.key_ciphertext,
                key_iv = excluded.key_iv,
                key_last4 = excluded.key_last4,
+               model = excluded.model,
                updated_at = excluded.updated_at`,
           userId,
           body.provider,
           sealed.ciphertext,
           sealed.iv,
-          last4(apiKey),
+          suffix,
+          nextModel,
           now,
         ),
       );
       const search = yield* Effect.tryPromise(() => loadSearchSettings(database, userId));
+      const providerKeys = yield* Effect.tryPromise(() => listProviderKeyFlags(database, userId));
       return json({
         provider: body.provider,
+        model: nextModel,
         keyPresent: true,
-        keyLast4: last4(apiKey),
+        keyLast4: suffix,
+        providerKeys,
         isAdmin,
         ...publicSearchSettings(search),
       });
     }
+    const keyed = yield* Effect.tryPromise(() => loadProviderKey(database, userId, body.provider));
+    if (!keyed && !existing) return failure(400, "invalid_key", "Enter an API key.");
+    if (!keyed) {
+      return failure(
+        400,
+        "missing_key",
+        body.provider === "gemini"
+          ? "Add a Gemini API key in Settings first."
+          : body.provider === "openai"
+            ? "Add an OpenAI API key in Settings first."
+            : "Add an Anthropic API key in Settings first.",
+      );
+    }
+    const nextModel =
+      model === undefined ? (existing?.provider === body.provider ? existing.model : null) : model;
     yield* Effect.tryPromise(() =>
       queryRun(
         database,
-        "UPDATE local_workspace_settings SET provider = ?, updated_at = ? WHERE user_id = ?",
-        body.provider,
-        now,
+        `INSERT INTO local_workspace_settings (user_id, provider, key_ciphertext, key_iv, key_last4, model, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(user_id) DO UPDATE SET
+             provider = excluded.provider,
+             key_ciphertext = excluded.key_ciphertext,
+             key_iv = excluded.key_iv,
+             key_last4 = excluded.key_last4,
+             model = excluded.model,
+             updated_at = excluded.updated_at`,
         userId,
+        body.provider,
+        keyed.key_ciphertext,
+        keyed.key_iv,
+        keyed.key_last4,
+        nextModel,
+        now,
       ),
     );
     const search = yield* Effect.tryPromise(() => loadSearchSettings(database, userId));
+    const providerKeys = yield* Effect.tryPromise(() => listProviderKeyFlags(database, userId));
     return json({
       provider: body.provider,
+      model: nextModel,
       keyPresent: true,
-      keyLast4: existing?.key_last4 ?? null,
+      keyLast4: keyed.key_last4,
+      providerKeys,
       isAdmin,
       ...publicSearchSettings(search),
     });
@@ -1674,6 +1842,7 @@ export const handleLocalWorkspace: (
         askDepth: 0,
         provider,
         apiKey,
+        model: settings.model,
         scheduleTask,
       });
       ctx.callMcpTool = mcp.call;
@@ -1686,28 +1855,33 @@ export const handleLocalWorkspace: (
           : undefined,
       }));
       const completion = yield* Effect.result(
-        Effect.tryPromise(() =>
-          runToolLoop({
-            provider,
-            apiKey,
-            instructions,
-            history: historyItems,
-            userMessage: modelMessage,
-            tools,
-            dispatch: async (call) => {
-              const result = await dispatchWorkspaceTool(call, ctx);
-              Object.assign(effects, mergeEffects(effects, result));
-              return result.text;
-            },
-            bindings: { endpoint: (fallback) => providerEndpoint(bindings, fallback) },
-          }),
-        ),
+        Effect.tryPromise({
+          try: () =>
+            runToolLoop({
+              provider,
+              apiKey,
+              model: settings.model,
+              instructions,
+              history: historyItems,
+              userMessage: modelMessage,
+              tools,
+              dispatch: async (call) => {
+                const result = await dispatchWorkspaceTool(call, ctx);
+                Object.assign(effects, mergeEffects(effects, result));
+                return result.text;
+              },
+              bindings: { endpoint: (fallback) => providerEndpoint(bindings, fallback) },
+            }),
+          catch: (cause) => cause,
+        }),
       );
       if (Result.isFailure(completion)) {
-        const error = completion.failure;
+        const error = unwrapProviderFailure(completion.failure);
         const status = error instanceof ProviderError ? error.status : 502;
         const message =
-          error instanceof Error && error.message ? error.message : "The provider could not complete this request.";
+          error instanceof Error && error.message
+            ? error.message
+            : "The provider could not complete this request.";
         return failure(status >= 400 && status < 600 ? status : 502, "provider_error", message);
       }
       const reply: MessageRow = {
@@ -2492,6 +2666,27 @@ export const handleLocalWorkspace: (
         path,
         method: request.method,
         body,
+        runAgent: async (agentId, prompt) => {
+          const agent = await requireVisibleAgent(database, userId, agentId);
+          if (!agent) throw new Error("The agent was not found.");
+          const settings = await loadSettings(database, userId);
+          if (!settings || !isLocalProvider(settings.provider)) {
+            throw new Error("Add an API key in Settings before you run a workflow.");
+          }
+          const apiKey = await decryptApiKey(secret, settings.key_ciphertext, settings.key_iv);
+          const instructions = await buildInstructions(database, userId, agent, prompt);
+          return runToolLoop({
+            provider: settings.provider,
+            apiKey,
+            model: settings.model,
+            instructions,
+            history: [],
+            userMessage: prompt,
+            tools: [],
+            dispatch: async () => "Tools are disabled in workflow runs.",
+            bindings: { endpoint: (fallback) => providerEndpoint(bindings, fallback) },
+          });
+        },
       }),
     );
     return response ?? failure(404, "not_found", "This path was not found.");
