@@ -37,6 +37,10 @@ import { withSuggestedCountry } from "./billing-tax";
 import { companySignInApiOrigin, inviteLinkOrigin } from "./canonical-redirect";
 import { CompanySignInError, type CompanySignInService, WEB_RETURN_PATH } from "./company-sign-in";
 import { randomToken, sha256 } from "./crypto";
+import {
+  type GoogleSignInService,
+  WEB_APP_GOOGLE_SIGN_IN_ERROR_PARAM,
+} from "./google-sign-in";
 import type { CustomServerOffers } from "./custom-server-offers";
 import { runApiResponse } from "./effect-runtime";
 import type { readHostLogo } from "./host-logo";
@@ -55,6 +59,7 @@ const PREFIX = "/api/browser/";
 const SECURE_COOKIES = {
   session: "__Host-openbot-web",
   company: "__Host-openbot-company",
+  google: "__Host-openbot-google",
   attributes: "Path=/; Secure; HttpOnly; SameSite=Lax",
 } as const;
 // Browsers drop `Secure` (and `__Host-`) cookies sent over plain HTTP, except on localhost. A
@@ -62,6 +67,7 @@ const SECURE_COOKIES = {
 const PLAIN_HTTP_COOKIES = {
   session: "openbot-web",
   company: "openbot-company",
+  google: "openbot-google",
   attributes: "Path=/; HttpOnly; SameSite=Lax",
 } as const;
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -118,6 +124,7 @@ export interface BrowserApiServices {
     | "declineOwnerTransfer"
   >;
   companySignIn: () => CompanySignInService;
+  googleSignIn: () => GoogleSignInService;
   hostLogo: (hostId: string, version: string) => ReturnType<typeof readHostLogo>;
   hosting: () => Pick<
     HostedServerService,
@@ -223,6 +230,8 @@ export function handleBrowserApi(request: Request, services: BrowserApiServices)
     return Promise.resolve(failure(403, "browser_request_refused", "The browser request was refused."));
   if (path === "company/return" && request.method === "GET")
     return runApiResponse(finishCompanySignIn(request, services), services.errorResponse);
+  if (path === "google/return" && request.method === "GET")
+    return runApiResponse(finishGoogleSignIn(request, services), services.errorResponse);
   if (request.headers.get("Sec-Fetch-Site") === "cross-site")
     return Promise.resolve(failure(403, "browser_request_refused", "The browser request was refused."));
   return runApiResponse(handleBrowserOperation(request, path, services), services.errorResponse);
@@ -268,12 +277,74 @@ const finishCompanySignIn = Effect.fn("BrowserApi.finishCompanySignIn")(function
   return back();
 });
 
+const finishGoogleSignIn = Effect.fn("BrowserApi.finishGoogleSignIn")(function* (
+  request: Request,
+  services: BrowserApiServices,
+) {
+  const url = new URL(request.url);
+  const jar = browserCookies(request);
+  const cookies = [`${jar.google}=; ${jar.attributes}; Max-Age=0`];
+  const back = (error?: string) => {
+    const target = new URL("/app", url.origin);
+    if (error) target.searchParams.set(WEB_APP_GOOGLE_SIGN_IN_ERROR_PARAM, error);
+    const headers = new Headers({
+      Location: target.toString(),
+      "Cache-Control": "no-store",
+      "Referrer-Policy": "no-referrer",
+    });
+    for (const cookie of cookies) headers.append("Set-Cookie", cookie);
+    return new Response(null, { status: 303, headers });
+  };
+  const error = url.searchParams.get("error");
+  if (error) return back(/^[a-z_]{1,64}$/u.test(error) ? error : "google_sign_in_failed");
+  const result = yield* services
+    .googleSignIn()
+    .finish({
+      code: url.searchParams.get("code") ?? "",
+      state: url.searchParams.get("state") ?? "",
+      cookieValue: cookieValue(request, jar.google),
+      requestUrl: url.origin,
+    })
+    .pipe(
+      Effect.map((session) => ({ session })),
+      Effect.catchTag("GoogleSignInError", (refusal) => Effect.succeed({ error: refusal.code })),
+      Effect.catchTag("GoogleSignInOperationError", () => Effect.succeed({ error: "google_sign_in_failed" })),
+    );
+  if ("error" in result) return back(result.error);
+  const previous = browserSessionToken(request);
+  if (previous) {
+    const user = yield* services.auth.authenticate(previous);
+    if (user) yield* services.remote.endAccountSession(user.id, yield* sha256(previous));
+  }
+  cookies.push(`${jar.session}=${result.session.sessionToken}; ${jar.attributes}; Max-Age=34560000`);
+  return back();
+});
+
 const handleBrowserOperation = Effect.fn("BrowserApi.handleOperation")(function* (
   request: Request,
   path: string,
   services: BrowserApiServices,
 ) {
   const jar = browserCookies(request);
+  if (path === "google/status" && request.method === "GET") {
+    return json({ enabled: services.googleSignIn().enabled() });
+  }
+  if (path === "google/start" && request.method === "POST") {
+    const site = new URL(request.url);
+    return yield* services
+      .googleSignIn()
+      .start(site.origin)
+      .pipe(
+        Effect.map(({ authorizationUrl, cookieValue: value, maxAge }) => {
+          const response = json({ authorizationUrl });
+          response.headers.set("Set-Cookie", `${jar.google}=${value}; ${jar.attributes}; Max-Age=${maxAge}`);
+          return response;
+        }),
+        Effect.catchTag("GoogleSignInError", (error) =>
+          Effect.succeed(failure(error.status, error.code, error.message)),
+        ),
+      );
+  }
   if (path === "email/start" && request.method === "POST") {
     const body = yield* readJsonObject(request);
     return json(

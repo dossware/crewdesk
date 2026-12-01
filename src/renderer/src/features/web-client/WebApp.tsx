@@ -1,5 +1,6 @@
 import { agentTemplateIdFromWebAppSearch, WEB_APP_AGENT_TEMPLATE_PARAM } from "@openbot/contracts/agent-template-links";
 import { companySignInErrorKey, WEB_APP_COMPANY_SIGN_IN_ERROR_PARAM } from "@openbot/contracts/company-sign-in";
+import { WEB_APP_GOOGLE_SIGN_IN_ERROR_PARAM } from "@openbot/contracts/google-sign-in";
 import { type FirstTouch, readFirstTouch } from "@openbot/contracts/first-touch";
 import { inviteUrlFromWebAppSearch, WEB_APP_INVITE_FIELDS } from "@openbot/contracts/invite-links";
 import { type AppVariant, type CentralAuthState, type CentralAuthUser, isAvatarColor } from "@openbot/contracts/ipc";
@@ -115,6 +116,15 @@ function takeCompanySignInError(): string | null {
   const code = url.searchParams.get(WEB_APP_COMPANY_SIGN_IN_ERROR_PARAM);
   if (code === null) return null;
   url.searchParams.delete(WEB_APP_COMPANY_SIGN_IN_ERROR_PARAM);
+  window.history.replaceState(window.history.state, "", url);
+  return code;
+}
+
+function takeGoogleSignInError(): string | null {
+  const url = new URL(window.location.href);
+  const code = url.searchParams.get(WEB_APP_GOOGLE_SIGN_IN_ERROR_PARAM);
+  if (code === null) return null;
+  url.searchParams.delete(WEB_APP_GOOGLE_SIGN_IN_ERROR_PARAM);
   window.history.replaceState(window.history.state, "", url);
   return code;
 }
@@ -243,6 +253,8 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
     initialBillingReturn ??
     (initialHostingReturn ? { outcome: initialHostingReturn.paid ? "completed" : "cancelled", kind: "plan" } : null);
   let companySignInReturnError = takeCompanySignInError();
+  const googleSignInReturnError = takeGoogleSignInError();
+  const [googleSignInEnabled, setGoogleSignInEnabled] = createSignal(false);
   const [agentTemplateId, setAgentTemplateId] = createSignal(takeAgentTemplateLink());
   const [pluginSlug, setPluginSlug] = createSignal(takePluginLink());
   takeMarketplaceLink();
@@ -531,6 +543,49 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
       draft.login = { status: "company_sign_in", email, issue: companySignInIssue(code) };
     });
   }
+  async function openGoogleSignIn() {
+    const response = await accountFetch("/api/browser/google/start", {
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json", "X-OpenBot-Browser": "1" },
+      body: "{}",
+    });
+    const value = await response.json().catch(() => null);
+    if (response.ok && isDynamicRecord(value) && isString(value.authorizationUrl)) {
+      window.location.assign(value.authorizationUrl);
+      return;
+    }
+    const code =
+      isDynamicRecord(value) && isDynamicRecord(value.error) && isString(value.error.code)
+        ? value.error.code
+        : "google_sign_in_failed";
+    setState((draft) => {
+      draft.login = {
+        status: "error",
+        issue: {
+          code,
+          message:
+            code === "google_sign_in_not_configured"
+              ? sourceText("account.login.googleUnavailable")
+              : sourceText("account.login.googleFailed"),
+        },
+      };
+    });
+  }
+  async function refreshGoogleSignInStatus() {
+    try {
+      const response = await accountFetch("/api/browser/google/status", {
+        method: "GET",
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      const value = await response.json().catch(() => null);
+      setGoogleSignInEnabled(response.ok && isDynamicRecord(value) && value.enabled === true);
+    } catch {
+      setGoogleSignInEnabled(false);
+    }
+  }
   async function verify(challengeId: string, code: string, referralCode?: string) {
     const firstTouch = readFirstTouch(() => window.localStorage, Date.now());
     const value = await signInRequest("email/verify", {
@@ -573,6 +628,21 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
       void checkSession();
     };
     void checkSession();
+    void refreshGoogleSignInStatus();
+    if (googleSignInReturnError) {
+      setState((draft) => {
+        draft.login = {
+          status: "error",
+          issue: {
+            code: googleSignInReturnError,
+            message:
+              googleSignInReturnError === "google_sign_in_not_configured"
+                ? sourceText("account.login.googleUnavailable")
+                : sourceText("account.login.googleFailed"),
+          },
+        };
+      });
+    }
     const restore = (event: PageTransitionEvent) => {
       if (!event.persisted) return;
       clearSession(false);
@@ -631,6 +701,8 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                         ? openCompanySignIn(state.login.email)
                         : Promise.resolve()
                     }
+                    onGoogleSignIn={openGoogleSignIn}
+                    googleSignInEnabled={googleSignInEnabled()}
                     onReset={async () => {
                       clearSession();
                       setState((draft) => {

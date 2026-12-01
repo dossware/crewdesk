@@ -76,6 +76,8 @@ services:
       VERTEX_LIVE_LOCATION: ${VERTEX_LIVE_LOCATION:-us-central1}
       VERTEX_LIVE_MODEL: ${VERTEX_LIVE_MODEL:-gemini-live-2.5-flash-native-audio}
       VERTEX_LIVE_PORT: "3101"
+      GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
     volumes:
       - crewdesk-web:/data
     ports:

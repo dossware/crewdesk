@@ -21,6 +21,8 @@ interface AccountLoginProps {
   onVerifyEmailCode: (challengeId: string, code: string, referralCode?: string) => Promise<void>;
   onReset: () => Promise<void>;
   onOpenCompanySignIn?: () => Promise<void>;
+  onGoogleSignIn?: () => Promise<void>;
+  googleSignInEnabled?: boolean;
   consent?: JSX.Element;
   notice?: JSX.Element;
   language?: TranslatedLocale;
@@ -30,7 +32,7 @@ interface AccountLoginProps {
   revealed?: boolean;
 }
 
-type PendingAction = "retry" | "send" | "check" | "verify" | "resend" | "reset" | "company";
+type PendingAction = "retry" | "send" | "check" | "verify" | "resend" | "reset" | "company" | "google";
 type LoginStep = "email" | "code" | "company";
 type LoginTransition = "none" | "forward" | "back";
 
@@ -394,6 +396,20 @@ export function AccountLogin(props: AccountLoginProps) {
     }
   }
 
+  async function openGoogleSignIn(): Promise<void> {
+    if (pendingAction() || !props.onGoogleSignIn) return;
+    setPendingAction("google");
+    setIssueVisible(false);
+    setLocalError(null);
+    try {
+      await props.onGoogleSignIn();
+    } catch (error) {
+      showActionError(error, t("account.login.googleFailed"), false);
+    } finally {
+      setPendingAction(null);
+    }
+  }
+
   async function resetEmail(): Promise<void> {
     if (pendingAction()) return;
     setPendingAction("reset");
@@ -573,13 +589,30 @@ export function AccountLogin(props: AccountLoginProps) {
                 <form
                   class="account-login-form"
                   data-auth-panel="email"
-                  aria-busy={emailBusy() ? "true" : "false"}
+                  aria-busy={emailBusy() || pendingAction() === "google" ? "true" : "false"}
                   novalidate
                   onSubmit={(event) => {
                     event.preventDefault();
                     void submitEmail();
                   }}
                 >
+                  <Show when={props.onGoogleSignIn && props.googleSignInEnabled !== false}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      class="account-login-google"
+                      disabled={Boolean(pendingAction())}
+                      onClick={() => void openGoogleSignIn()}
+                    >
+                      <Show when={pendingAction() === "google"} fallback={t("account.login.google")}>
+                        <span class="account-login-button-spinner" aria-hidden="true" />
+                        {t("account.login.googleOpening")}
+                      </Show>
+                    </Button>
+                    <p class="account-login-divider" role="presentation">
+                      <span>{t("account.login.orEmail")}</span>
+                    </p>
+                  </Show>
                   <label class="sr-only" for="account-email">
                     {t("account.login.email")}
                   </label>

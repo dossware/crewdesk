@@ -72,6 +72,9 @@ export interface WorkerBindings {
   /** Persistent data directory for the Library (defaults to /data). */
   WORKSPACE_DATA_DIR?: string;
   COMPANY_SIGN_IN_SECRET?: string;
+  /** Optional Google OAuth client for personal Gmail sign-in on the web login page. */
+  GOOGLE_OAUTH_CLIENT_ID?: string;
+  GOOGLE_OAUTH_CLIENT_SECRET?: string;
   HOSTED_ARCHIVE_KEY_SECRET?: string;
   B2_WORKER_KEY_ID_EU?: string;
   B2_WORKER_APPLICATION_KEY_EU?: string;
