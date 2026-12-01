@@ -79,6 +79,7 @@ import {
   WORKSPACE_TOOLS,
   type WorkspaceToolContext,
 } from "./local-workspace-tools";
+import { handleLocalWorkflows } from "./local-workspace-workflows";
 import { json } from "./request-auth";
 import { requireWorkerBindings, type WorkerBindings } from "./types";
 
@@ -2476,6 +2477,24 @@ export const handleLocalWorkspace: (
     }
     yield* Effect.tryPromise(() => queryRun(database, "DELETE FROM local_workspace_memories WHERE id = ?", row.id));
     return json({ deleted: true });
+  }
+
+  if (path.startsWith("v1/local/workflows")) {
+    const body = request.method === "GET" ? {} : yield* readJsonObject(request);
+    const response = yield* Effect.tryPromise(() =>
+      handleLocalWorkflows({
+        db: {
+          first: (sql, ...values) => queryFirst(database, sql, ...values),
+          all: (sql, ...values) => queryAll(database, sql, ...values),
+          run: (sql, ...values) => queryRun(database, sql, ...values),
+        },
+        userId,
+        path,
+        method: request.method,
+        body,
+      }),
+    );
+    return response ?? failure(404, "not_found", "This path was not found.");
   }
 
   return failure(404, "not_found", "This path was not found.");

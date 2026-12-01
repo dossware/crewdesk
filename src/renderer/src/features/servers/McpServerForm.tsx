@@ -38,6 +38,7 @@ export interface McpServerFormProps {
   tools: McpServerTools;
   id: string | null;
   onClose: (saved: McpServerConfig | null) => void;
+  httpOnly?: boolean;
 }
 
 interface McpFormState {
@@ -61,7 +62,9 @@ export function McpServerForm(props: McpServerFormProps) {
   const runs = useMcpRuns(() => props.tools);
   const start = untrack(() => {
     const stored = props.id === null ? undefined : props.tools.servers().find((candidate) => candidate.id === props.id);
-    return stored ? mcpConfigDraft(stored) : emptyMcpConfig();
+    const draft = stored ? mcpConfigDraft(stored) : emptyMcpConfig();
+    if (props.httpOnly && !stored) draft.transport = "http";
+    return draft;
   });
   const [state, setState] = createStore<McpFormState>({
     draft: start,
@@ -241,10 +244,12 @@ export function McpServerForm(props: McpServerFormProps) {
         title={t("mcp.panel.detailsTitle")}
         description={t("mcp.panel.detailsDescription")}
         actions={
-          <SlidingTabs.List aria-label={t("mcp.panel.transport")}>
-            <SlidingTabs.Trigger value="stdio">{STDIO_LABEL}</SlidingTabs.Trigger>
-            <SlidingTabs.Trigger value="http">{STREAMABLE_HTTP_LABEL}</SlidingTabs.Trigger>
-          </SlidingTabs.List>
+          props.httpOnly ? undefined : (
+            <SlidingTabs.List aria-label={t("mcp.panel.transport")}>
+              <SlidingTabs.Trigger value="stdio">{STDIO_LABEL}</SlidingTabs.Trigger>
+              <SlidingTabs.Trigger value="http">{STREAMABLE_HTTP_LABEL}</SlidingTabs.Trigger>
+            </SlidingTabs.List>
+          )
         }
       >
         <Field label={t("mcp.panel.name")} error={visible("name")}>

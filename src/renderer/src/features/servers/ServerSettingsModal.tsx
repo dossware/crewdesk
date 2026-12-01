@@ -33,6 +33,7 @@ import {
   ItemGroup,
   KeyRound,
   Monitor,
+  Plug,
   RefreshCw,
   Settings,
   SettingsSection,
@@ -76,6 +77,7 @@ import type { HostDefaultProviderOptions, HostDefaultProviderSource } from "../s
 import type { HostModelVisibilityOptions, ProviderModelVisibilitySource } from "../settings/provider-model-visibility";
 import type { HostPromptCacheTtlOptions, ProviderPromptCacheSource } from "../settings/provider-prompt-cache";
 import { type ServerVaultOptions, ServerVaultPanel } from "../vault/ServerVaultPanel";
+import type { McpServerTools } from "./mcp-server-tools";
 import { createServerAgentsSection, type ServerAgentDefaultsOptions } from "./ServerAgentsSection";
 import { createServerAuditSection, type ServerAuditOptions } from "./ServerAuditSection";
 import type { ServerBrowsingMemoryOptions } from "./ServerBrowsingMemorySetting";
@@ -89,6 +91,7 @@ import {
   type ServerImportOptions,
   ServerImportPanel,
 } from "./ServerImportPanel";
+import { ServerMcpPanel } from "./ServerMcpPanel";
 import type { ServerMediaApprovalOptions } from "./ServerMediaApprovalSetting";
 import { createServerMembersSection } from "./ServerMembersSection";
 import type { ServerMemoryLimitOptions } from "./ServerMemoryLimitSetting";
@@ -175,6 +178,9 @@ export interface ServerSettingsModalProps {
   openFirstSectionRequest?: number | undefined;
   onFirstSectionOpened?: (() => void) | undefined;
   onOpenMarketplaceApps?: (() => void) | undefined;
+  mcp?: McpServerTools | undefined;
+  onRemoveMcp?: ((id: string) => Promise<void>) | undefined;
+  mcpHttpOnly?: boolean | undefined;
 }
 
 export interface ServerHostedSitesOptions {
@@ -195,6 +201,7 @@ export type ServerSettingsSection =
   | "audit"
   | "desktop"
   | "storage"
+  | "mcp"
   | "sites"
   | "providers"
   | "updates"
@@ -216,6 +223,7 @@ const sections = {
   audit: { title: "server.settings.auditTitle", description: "server.settings.auditDescription" },
   desktop: { title: "server.settings.desktopTitle", description: "server.settings.desktopDescription" },
   storage: { title: "server.settings.storageTitle", description: "server.settings.storageDescription" },
+  mcp: { title: "server.settings.mcpTitle", description: "server.settings.mcpDescription" },
   sites: { title: "server.settings.hostedSitesTitle", description: "server.settings.hostedSitesDescription" },
   providers: { title: "server.settings.providersTitle", description: "server.settings.providersDescription" },
   updates: { title: "server.settings.updatesTitle", description: "server.settings.updatesDescription" },
@@ -230,6 +238,7 @@ const sections = {
 } as const satisfies Record<Section, { title: AppTextKey; description: AppTextKey }>;
 
 const SECTION_ROWS: Partial<Record<Section, readonly AppTextKey[]>> = {
+  mcp: ["mcp.panel.name", "mcp.panel.serverUrl", "mcp.panel.connectTitle", "server.settings.mcpAdd"],
   general: [
     "server.settings.name",
     "server.settings.logo",
@@ -283,6 +292,7 @@ const NAV_SECTIONS: ReadonlyArray<{ value: Section; icon: typeof Settings; group
   { value: "roles", icon: ShieldCheck, group: "server.settings.group.people" },
   { value: "audit", icon: History, group: "server.settings.group.people" },
   { value: "storage", icon: HardDrive, group: "server.settings.group.server" },
+  { value: "mcp", icon: Plug, group: "server.settings.group.server" },
   { value: "updates", icon: RefreshCw, group: "server.settings.group.server" },
   { value: "desktop", icon: Monitor, group: "server.settings.group.server" },
   { value: "import", icon: Download, group: "server.settings.group.server" },
@@ -436,6 +446,8 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         return remoteDesktopSection();
       case "storage":
         return Boolean(props.storage);
+      case "mcp":
+        return Boolean(props.mcp);
       case "sites":
         return Boolean(props.hostedSites);
       case "providers":
@@ -641,6 +653,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         value === "audit" ||
         value === "desktop" ||
         value === "storage" ||
+        value === "mcp" ||
         value === "sites" ||
         value === "providers" ||
         value === "updates" ||
@@ -851,6 +864,17 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
                 storageGb={hostedPlanStorageGb(props.server)}
                 members={props.members}
                 {...storage()}
+              />
+            </Tabs.Content>
+          )}
+        </Show>
+        <Show when={props.mcp}>
+          {(tools) => (
+            <Tabs.Content value="mcp" class="settings-modal-tab-panel server-settings-panel" data-tab="mcp">
+              <ServerMcpPanel
+                tools={tools()}
+                onRemove={props.onRemoveMcp ?? (async () => undefined)}
+                httpOnly={props.mcpHttpOnly === true}
               />
             </Tabs.Content>
           )}

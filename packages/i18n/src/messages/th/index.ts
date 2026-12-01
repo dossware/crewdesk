@@ -3,6 +3,7 @@ import type { AppMessages } from "../en/index";
 import { messages as account } from "./account";
 import { messages as app } from "./app";
 import { messages as onboarding } from "./onboarding";
+import { messages as server } from "./server";
 import { shared } from "./shared";
 import { messages as sidebar } from "./sidebar";
 import { source } from "./source";
@@ -20,4 +21,5 @@ export const th = {
   ...account,
   ...onboarding,
   ...sidebar,
+  ...server,
 } as const satisfies PartialTranslation<AppMessages>;

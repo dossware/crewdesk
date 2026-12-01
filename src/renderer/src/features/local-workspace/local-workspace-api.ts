@@ -448,6 +448,12 @@ export function createLocalWorkspaceApi(accountFetch: typeof fetch) {
       request(`v1/local/schedules/${encodeURIComponent(id)}`, { method: "DELETE", body: "{}" }, () => ({
         deleted: true,
       })),
+    workflowRequest: (action: string, body: unknown = {}) =>
+      request(
+        `v1/local/workflows/${encodeURIComponent(action)}`,
+        { method: "POST", body: JSON.stringify(body) },
+        (value) => (value === null ? null : value),
+      ),
   };
 }
 

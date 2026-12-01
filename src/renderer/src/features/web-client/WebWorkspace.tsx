@@ -411,6 +411,7 @@ import { createWebInstanceTransferCalls } from "./web-instance-transfer";
 import { createLocalScheduleSource, createLocalStorageUsage, createLocalTasksSource } from "./web-local-sources";
 import { webMachineCalls } from "./web-machine-calls";
 import { createWebAgentTemplateCalls, createWebMarketplaceCalls } from "./web-marketplace";
+import { createWebMcpServerTools } from "./web-mcp-tools";
 import { webHostMessaging } from "./web-messaging-connector";
 import { createWebServerNotifications } from "./web-notification-preferences";
 import { createWebNotificationRouting } from "./web-notification-routing";
@@ -1389,6 +1390,33 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       workspace.state.capabilities.includes(MCP_SIGN_IN_CAPABILITY) &&
       workspace.state.capabilities.includes(TEAM_BROWSER_VIEW_CAPABILITY),
   });
+  const mcpServerTools = createWebMcpServerTools({
+    list: async () => {
+      const id = server()?.id;
+      return id ? marketplaceCalls.mcp.listMcpServers(id) : [];
+    },
+    save: async (config) => {
+      const id = server()?.id;
+      if (!id) throw new Error(t("mcp.panel.saveFailed"));
+      return marketplaceCalls.mcp.saveMcpServer({ config }, id);
+    },
+    test: async (config) => {
+      const id = server()?.id;
+      if (!id) throw new Error(t("mcp.panel.noAnswer"));
+      return marketplaceCalls.mcp.testMcpServer({ config }, id);
+    },
+    remove: async (mcpServerId) => {
+      const id = server()?.id;
+      if (!id) throw new Error(t("mcp.panel.saveFailed"));
+      return marketplaceCalls.mcp.removeMcpServer({ mcpServerId }, id);
+    },
+  });
+  createEffect(
+    () => (serverSettings.state.open ? server()?.id : undefined),
+    (id) => {
+      if (id) void mcpServerTools.reload();
+    },
+  );
   const connectorTarget = createMemo(() => remoteAdminServer(server(), CONNECTORS_CAPABILITY));
   const githubPort = webGitHubConnectorPort(() => hostRequest());
   const workflowsSupported = () => workspace.state.capabilities.includes(WORKFLOWS_CAPABILITY);
@@ -3161,8 +3189,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                 const id = server()?.id;
                 if (id) void openHostPage(id, "schedule", button);
               }}
-              onWorkflows={selfHosted ? undefined : workflowsRailAction()}
-              onPreloadWorkflows={selfHosted ? undefined : () => void WorkflowsCanvas.preload()}
+              onWorkflows={workflowsRailAction()}
+              onPreloadWorkflows={() => void WorkflowsCanvas.preload()}
               onLibrary={libraryRailAction()}
               onProviders={providersRailAction()}
               onCrm={crmRailAction()}
@@ -3798,10 +3826,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         sectionQuery={serverSettingsQuery()}
                         openFirstSectionRequest={openFirstServerSectionRequest()}
                         onFirstSectionOpened={() => setServerSettingsQuery("")}
-                        onOpenMarketplaceApps={() => {
-                          setServerSettingsQuery("");
-                          openMarketplace();
-                        }}
+                        onOpenMarketplaceApps={
+                          selfHosted
+                            ? undefined
+                            : () => {
+                                setServerSettingsQuery("");
+                                openMarketplace();
+                              }
+                        }
                         restoreFocusTarget={serverSettings.restoreTarget()}
                         initialSection={serverSettingsSection()}
                         initialSectionRequest={serverSettingsRequest()}
@@ -3905,6 +3937,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                               }
                             : undefined
                         }
+                        mcp={serverCanManageMcp(target()) ? mcpServerTools.tools : undefined}
+                        onRemoveMcp={serverCanManageMcp(target()) ? mcpServerTools.remove : undefined}
+                        mcpHttpOnly={selfHosted}
                       />
                     )}
                   </Show>

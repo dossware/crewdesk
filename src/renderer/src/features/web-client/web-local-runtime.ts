@@ -20,6 +20,7 @@ import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { MCP_ROUTES } from "@openbot/contracts/team-protocol/mcp-v1";
 import { PROVIDERS_V8_CAPABILITY, PROVIDERS_V8_ROUTES } from "@openbot/contracts/team-protocol/providers-v8";
+import { WORKFLOWS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-v1";
 import type { RemoteTeamHost } from "@openbot/team-client/remote-directory";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
 import {
@@ -367,6 +368,25 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
       if (server) return decode(mcpTestResult(server));
       throw new Error("Save the connector first, then test it.");
     }
+    if (route.startsWith("/v1/workflows/")) {
+      const action = route.slice("/v1/workflows/".length);
+      const result = await api.workflowRequest(action, isDynamicRecord(body) ? body : {});
+      if (
+        action === "create" ||
+        action === "rename" ||
+        action === "delete" ||
+        action === "save-graph" ||
+        action === "restore-version"
+      ) {
+        const workflowId =
+          (isDynamicRecord(body) && isString(body.workflowId) && body.workflowId) ||
+          (isDynamicRecord(result) && isDynamicRecord(result.summary) && isString(result.summary.id)
+            ? result.summary.id
+            : "local");
+        events.event(LOCAL_HOST_ID, { type: "workflows-changed", workflowId });
+      }
+      return decode(result);
+    }
     throw new Error("This setting is not available on this server.");
   };
 
@@ -424,6 +444,7 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
         PROVIDERS_V8_CAPABILITY,
         CHANNEL_CHATS_CAPABILITY,
         MCP_SERVERS_CAPABILITY,
+        WORKFLOWS_CAPABILITY,
       ];
     },
     async disconnect() {
