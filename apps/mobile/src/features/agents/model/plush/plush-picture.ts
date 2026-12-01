@@ -1,5 +1,6 @@
 import { avatarHeadColor, avatarStyleForSeed } from "@openbot/brand/bloub-avatar";
 import type { AvatarMood } from "@openbot/brand/bloub-avatar-motion";
+import { hunterAccentColor, hunterAvatarId, hunterAvatarSvg } from "@openbot/brand/hunter-avatars";
 import type { AvatarColor, AvatarHue } from "@openbot/contracts/ipc";
 import { ImageFormat, Skia } from "@shopify/react-native-skia";
 import { Directory, File, Paths } from "expo-file-system";
@@ -29,6 +30,8 @@ export function nameHash(value: string): string {
 }
 
 export function plushPictureName(spec: PlushPictureSpec): string {
+  const hunter = hunterAvatarId(spec.seed);
+  if (hunter) return `${nameHash(`hunter|${hunter}|${spec.pixels}`)}.png`;
   const key =
     avatarStyleForSeed(spec.seed) === "flat"
       ? flatGeometryKey(spec.seed, spec.mood)
@@ -37,7 +40,27 @@ export function plushPictureName(spec: PlushPictureSpec): string {
   return `${nameHash(`${PLUSH_STYLE}|${key}|${color}|${spec.pixels}|${spec.saturation}`)}.png`;
 }
 
+function renderHunterPicture(seed: string, pixels: number): string {
+  const hunter = hunterAvatarId(seed);
+  if (!hunter) throw new Error("The hunter portrait is unknown.");
+  const surface = Skia.Surface.Make(pixels, pixels);
+  if (!surface) throw new Error("The hunter surface is unavailable.");
+  const canvas = surface.getCanvas();
+  const svg = Skia.SVG.MakeFromString(hunterAvatarSvg(hunter));
+  if (svg) {
+    canvas.drawSvg(svg, pixels, pixels);
+  } else {
+    const paint = Skia.Paint();
+    paint.setAntiAlias(true);
+    paint.setColor(Skia.Color(hunterAccentColor(hunter)));
+    canvas.drawCircle(pixels / 2, pixels / 2, pixels / 2, paint);
+  }
+  surface.flush();
+  return surface.makeImageSnapshot().encodeToBase64(ImageFormat.PNG);
+}
+
 export async function renderPlushPicture(spec: PlushPictureSpec): Promise<string> {
+  if (hunterAvatarId(spec.seed)) return renderHunterPicture(spec.seed, spec.pixels);
   const color = avatarHeadColor(spec.seed, spec.hue, spec.color);
   const surface = Skia.Surface.Make(spec.pixels, spec.pixels);
   if (!surface) throw new Error("The plush surface is unavailable.");

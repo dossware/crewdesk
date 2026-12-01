@@ -115,7 +115,10 @@ export function AgentAppearancePicker({
 
   const selectSeed = useCallback(
     (next: string) => {
-      if (next === seed) return;
+      if (next === seed) {
+        if (photoVisible) onSeedChange(next);
+        return;
+      }
       const nextColor = avatarHeadColor(next, null);
       if (color === null && hue === null && nextColor !== targetColor) {
         onColorChange({ hue: avatarHueForColor(targetColor), color: null });
@@ -124,7 +127,7 @@ export function AgentAppearancePicker({
       }
       onSeedChange(next);
     },
-    [color, faceKey, hue, onColorChange, onSeedChange, seed, targetColor],
+    [color, faceKey, hue, onColorChange, onSeedChange, photoVisible, seed, targetColor],
   );
   const selectFace = useCallback(
     (change: Partial<AvatarFace> & { style?: AvatarStyle }) => {
@@ -167,14 +170,14 @@ export function AgentAppearancePicker({
           <View className="flex-row flex-wrap items-center justify-center gap-2 p-2">{photoField}</View>
         </AppearanceSection>
       ) : null}
+      <HunterAvatarOptions
+        seed={seed}
+        visible={portraitVisible}
+        disabled={disabled}
+        onSelect={(id) => selectSeed(hunterAvatarSeed(id))}
+      />
       {showFaces ? (
         <>
-          <HunterAvatarOptions
-            seed={seed}
-            visible={portraitVisible}
-            disabled={disabled}
-            onSelect={(id) => selectSeed(hunterAvatarSeed(id))}
-          />
           <AvatarStyleOptions style={style} disabled={disabled} onStyleChange={selectStyle} />
           <AvatarShapeOptions
             faceKey={faceKey}

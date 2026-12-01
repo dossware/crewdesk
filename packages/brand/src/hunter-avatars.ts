@@ -40,6 +40,25 @@ export function hunterAvatarSvg(id: HunterAvatarId): string {
   return PORTRAITS[id]();
 }
 
+const HUNTER_ACCENTS = {
+  "kael-vorn": "#7ad7ff",
+  "ryn-hale": "#9fd4ff",
+  "mira-solen": "#d7b4ff",
+  "sera-quinn": "#5ee0c2",
+  "bram-holt": "#b89bff",
+  "nyx-vale": "#e879f9",
+  "lior-ash": "#7ee7ff",
+  "vesper-kade": "#67e8f9",
+  "idris-fen": "#86efac",
+  "calla-rhys": "#93c5fd",
+  "juno-marek": "#9ae6b4",
+  "torin-pell": "#6eb6ff",
+} as const satisfies Record<HunterAvatarId, string>;
+
+export function hunterAccentColor(id: HunterAvatarId): string {
+  return HUNTER_ACCENTS[id];
+}
+
 interface Bust {
   id: string;
   rank: HunterRank;

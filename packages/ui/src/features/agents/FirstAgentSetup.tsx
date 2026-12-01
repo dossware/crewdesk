@@ -1,4 +1,3 @@
-import type { ExpressionId } from "@norbert_bodziony/bloub";
 import { HUNTER_AVATARS, hunterAvatarId, hunterAvatarSeed } from "@openbot/brand/hunter-avatars";
 import { agentProviderDescriptor } from "@openbot/contracts/agent-providers";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
@@ -18,13 +17,7 @@ import type {
 import type { AppTextKey, AppTranslate } from "@openbot/i18n";
 import { Button, Field, Input, Textarea } from "@openbot/ui";
 import { createSignal, For, onSettled, Show } from "solid-js";
-import {
-  AVATAR_COLOR_CHOICES,
-  avatarHeadColor,
-  avatarSeedForFace,
-  isAvatarColorChoice,
-  type SupportedAvatarSilhouetteId,
-} from "../../bloub-avatar";
+import { AVATAR_COLOR_CHOICES, avatarHeadColor, isAvatarColorChoice } from "../../bloub-avatar";
 import { ProviderModelPicker } from "../../components/ProviderModelPicker";
 import { currentText, useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
@@ -79,22 +72,23 @@ export interface FirstAgentSetupProps {
   onCancel?: (() => void) | undefined;
 }
 
-const FIRST_AGENT_FACES: ReadonlyArray<{ shape: SupportedAvatarSilhouetteId; expression: ExpressionId }> = [
-  { shape: "cercle", expression: "attentif" },
-  { shape: "squircle", expression: "curieux" },
-  { shape: "triangle", expression: "neutre" },
-  { shape: "hexagone", expression: "surpris" },
-  { shape: "carre", expression: "attentif" },
-  { shape: "galet", expression: "curieux" },
-  { shape: "pentagone", expression: "neutre" },
-  { shape: "capsule", expression: "attentif" },
-  { shape: "losange", expression: "curieux" },
-  { shape: "nuage", expression: "surpris" },
-  { shape: "squircle", expression: "neutre" },
-  { shape: "cercle", expression: "curieux" },
-];
-
-export const FIRST_AGENT_AVATAR_SEEDS = FIRST_AGENT_FACES.map((face) => avatarSeedForFace("first-bot", face));
+// Blob faces kept for reference. Suggestion cards now use hunter portraits.
+// const FIRST_AGENT_FACES: ReadonlyArray<{ shape: SupportedAvatarSilhouetteId; expression: ExpressionId }> = [
+//   { shape: "cercle", expression: "attentif" },
+//   { shape: "squircle", expression: "curieux" },
+//   { shape: "triangle", expression: "neutre" },
+//   { shape: "hexagone", expression: "surpris" },
+//   { shape: "carre", expression: "attentif" },
+//   { shape: "galet", expression: "curieux" },
+//   { shape: "pentagone", expression: "neutre" },
+//   { shape: "capsule", expression: "attentif" },
+//   { shape: "losange", expression: "curieux" },
+//   { shape: "nuage", expression: "surpris" },
+//   { shape: "squircle", expression: "neutre" },
+//   { shape: "cercle", expression: "curieux" },
+// ];
+//
+// export const FIRST_AGENT_AVATAR_SEEDS = FIRST_AGENT_FACES.map((face) => avatarSeedForFace("first-bot", face));
 
 const SUGGESTION_MOMENTUM_FRICTION = 0.88;
 const SUGGESTION_MOMENTUM_MINIMUM = 0.01;
@@ -122,7 +116,7 @@ export const FIRST_AGENT_SUGGESTIONS: FirstAgentSuggestion[] = [
     nameKey: "agent.setup.suggestion.inboxHelper.name",
     descriptionKey: "agent.setup.suggestion.inboxHelper.description",
     purposeKey: "agent.setup.suggestion.inboxHelper.purpose",
-    avatarSeed: FIRST_AGENT_AVATAR_SEEDS[1] ?? "first-bot:inbox",
+    avatarSeed: hunterAvatarSeed("kael-vorn"),
     avatarHue: 320,
     animationOffset: 0.15,
   },
@@ -131,7 +125,7 @@ export const FIRST_AGENT_SUGGESTIONS: FirstAgentSuggestion[] = [
     nameKey: "agent.setup.suggestion.tripPlanner.name",
     descriptionKey: "agent.setup.suggestion.tripPlanner.description",
     purposeKey: "agent.setup.suggestion.tripPlanner.purpose",
-    avatarSeed: FIRST_AGENT_AVATAR_SEEDS[2] ?? "first-bot:travel",
+    avatarSeed: hunterAvatarSeed("ryn-hale"),
     avatarHue: 215,
     animationOffset: 0.65,
   },
@@ -140,7 +134,7 @@ export const FIRST_AGENT_SUGGESTIONS: FirstAgentSuggestion[] = [
     nameKey: "agent.setup.suggestion.personalOrganizer.name",
     descriptionKey: "agent.setup.suggestion.personalOrganizer.description",
     purposeKey: "agent.setup.suggestion.personalOrganizer.purpose",
-    avatarSeed: FIRST_AGENT_AVATAR_SEEDS[3] ?? "first-bot:organizer",
+    avatarSeed: hunterAvatarSeed("mira-solen"),
     avatarHue: 55,
     animationOffset: 1.2,
   },
@@ -149,7 +143,7 @@ export const FIRST_AGENT_SUGGESTIONS: FirstAgentSuggestion[] = [
     nameKey: "agent.setup.suggestion.shoppingScout.name",
     descriptionKey: "agent.setup.suggestion.shoppingScout.description",
     purposeKey: "agent.setup.suggestion.shoppingScout.purpose",
-    avatarSeed: FIRST_AGENT_AVATAR_SEEDS[4] ?? "first-bot:shopping",
+    avatarSeed: hunterAvatarSeed("sera-quinn"),
     avatarHue: 150,
     animationOffset: 1.8,
   },
@@ -158,7 +152,7 @@ export const FIRST_AGENT_SUGGESTIONS: FirstAgentSuggestion[] = [
     nameKey: "agent.setup.suggestion.writingPartner.name",
     descriptionKey: "agent.setup.suggestion.writingPartner.description",
     purposeKey: "agent.setup.suggestion.writingPartner.purpose",
-    avatarSeed: FIRST_AGENT_AVATAR_SEEDS[5] ?? "first-bot:writing",
+    avatarSeed: hunterAvatarSeed("vesper-kade"),
     avatarHue: 30,
     animationOffset: 2.45,
   },
@@ -167,7 +161,7 @@ export const FIRST_AGENT_SUGGESTIONS: FirstAgentSuggestion[] = [
     nameKey: "agent.setup.suggestion.learningCoach.name",
     descriptionKey: "agent.setup.suggestion.learningCoach.description",
     purposeKey: "agent.setup.suggestion.learningCoach.purpose",
-    avatarSeed: FIRST_AGENT_AVATAR_SEEDS[6] ?? "first-bot:learning",
+    avatarSeed: hunterAvatarSeed("idris-fen"),
     avatarHue: 245,
     animationOffset: 3.15,
   },

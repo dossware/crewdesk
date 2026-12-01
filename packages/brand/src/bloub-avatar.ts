@@ -7,6 +7,7 @@ import {
   type ShapeId,
 } from "@norbert_bodziony/bloub";
 import { type AvatarColor, type AvatarHue, nearestAvatarHue } from "@openbot/contracts/ipc";
+import { hunterAccentColor, hunterAvatarId } from "./hunter-avatars";
 
 export type SupportedAvatarSilhouetteId = Exclude<ShapeId, "goutte">;
 
@@ -178,6 +179,10 @@ export function avatarHueSwatch(hue: AvatarHue): string {
 }
 
 export function avatarHeadColor(seed: string, hue: AvatarHue | null, color: AvatarColor | null = null): string {
+  if (hue === null && color === null) {
+    const hunter = hunterAvatarId(seed);
+    if (hunter) return hunterAccentColor(hunter);
+  }
   return bloubAvatarProfile(seed, hue, color).color;
 }
 
