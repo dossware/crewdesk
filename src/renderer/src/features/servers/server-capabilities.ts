@@ -17,6 +17,26 @@ import { PROVIDERS_V4_SIGN_IN_PROVIDERS } from "@openbot/contracts/team-protocol
 import { PROVIDERS_V8_CAPABILITY } from "@openbot/contracts/team-protocol/providers-v8";
 import { SIGN_IN_RELAY_PROVIDERS } from "@openbot/contracts/team-protocol/sign-in-relay-v1";
 
+export function serverOffersProviderSignIn(server: ServerSummary | undefined): boolean {
+  return (
+    serverSupportsCapability(server, "providers-v1") ||
+    serverSupportsCapability(server, "providers-v3") ||
+    serverSupportsCapability(server, "providers-v4") ||
+    serverSupportsCapability(server, "providers-v8") ||
+    serverSupportsCapability(server, "sign-in-relay-v1") ||
+    serverSupportsCapability(server, "provider-host-sign-in-v1")
+  );
+}
+
+export function serverOffersProviderRuntimeDownload(server: ServerSummary | undefined): boolean {
+  return (
+    serverSupportsCapability(server, "providers-v2") ||
+    serverSupportsCapability(server, "providers-v4") ||
+    serverSupportsCapability(server, "providers-v5") ||
+    serverSupportsCapability(server, "providers-v8")
+  );
+}
+
 export function serverSupportsCapability(
   server: ServerSummary | undefined,
   capability: TeamCurrentCapability,

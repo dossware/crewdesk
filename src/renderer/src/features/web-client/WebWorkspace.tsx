@@ -341,6 +341,8 @@ import {
   remoteUpdateServer,
   serverCanAdminister,
   serverCanManageMcp,
+  serverOffersProviderRuntimeDownload,
+  serverOffersProviderSignIn,
   serverRoleCanAdminister,
   serverRotatesHostKey,
 } from "../servers/server-capabilities";
@@ -4068,7 +4070,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   first={firstAgent()}
                   preference={serverSetupChoice()}
                   customProviders={providerSettings()?.customProviders}
-                  onManageProviders={providerSettings() ? openProviderSettings : undefined}
+                  onManageProviders={
+                    providerSettings() && serverCanAdminister(server(), "providers-v1")
+                      ? openProviderSettings
+                      : undefined
+                  }
                   liveModels={models()}
                   liveStatus={providerAdmin.status()}
                   accountChoice={agentAccountChoice()}
@@ -4245,14 +4251,28 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   accountUsage={accountUsage()}
                   providerRuntimeStatuses={providerSettings()?.providerRuntimeStatuses}
                   customProviders={providerSettings()?.customProviders}
-                  onDownloadProvider={providerSettings()?.onDownloadProvider}
-                  onCancelProviderDownload={providerSettings()?.onCancelProviderDownload}
-                  onConnectProvider={providerSettings() ? connectFromComposer : undefined}
+                  onDownloadProvider={
+                    serverOffersProviderRuntimeDownload(server()) ? providerSettings()?.onDownloadProvider : undefined
+                  }
+                  onCancelProviderDownload={
+                    serverOffersProviderRuntimeDownload(server())
+                      ? providerSettings()?.onCancelProviderDownload
+                      : undefined
+                  }
+                  onConnectProvider={
+                    providerSettings() && serverOffersProviderSignIn(server()) ? connectFromComposer : undefined
+                  }
                   canConnectProvider={(provider) =>
                     (providerSettings()?.connection?.connectKind(provider) ?? null) !== null
                   }
-                  onSignInProvider={composerSignIn() ? connectFromComposer : undefined}
-                  onManageProviders={providerSettings() ? openProviderSettings : undefined}
+                  onSignInProvider={
+                    composerSignIn() && serverOffersProviderSignIn(server()) ? connectFromComposer : undefined
+                  }
+                  onManageProviders={
+                    providerSettings() && serverCanAdminister(server(), "providers-v1")
+                      ? openProviderSettings
+                      : undefined
+                  }
                   onManageBrowserProfiles={browserProfiles() ? openBrowserProfileSettings : undefined}
                   onOpenNotificationSettings={(serverId) => openNotificationSettings(serverId)}
                   onOpenMcpSignIn={openMcpSignInFromChat()}
