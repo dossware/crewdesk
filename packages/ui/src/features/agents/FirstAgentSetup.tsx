@@ -1,4 +1,4 @@
-import type { ExpressionId } from "@norbert_bodziony/bloub";
+import { HUNTER_AVATARS, hunterAvatarId, hunterAvatarSeed } from "@openbot/brand/hunter-avatars";
 import { agentProviderDescriptor } from "@openbot/contracts/agent-providers";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
@@ -17,18 +17,13 @@ import type {
 import type { AppTextKey, AppTranslate } from "@openbot/i18n";
 import { Button, Field, Input, Textarea } from "@openbot/ui";
 import { createSignal, For, onSettled, Show } from "solid-js";
-import {
-  AVATAR_COLOR_CHOICES,
-  avatarHeadColor,
-  avatarSeedForFace,
-  isAvatarColorChoice,
-  type SupportedAvatarSilhouetteId,
-} from "../../bloub-avatar";
+import { AVATAR_COLOR_CHOICES, avatarHeadColor, isAvatarColorChoice } from "../../bloub-avatar";
 import { ProviderModelPicker } from "../../components/ProviderModelPicker";
 import { currentText, useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { AgentAvatar } from "./AgentAvatar";
 import { avatarColorChoiceLabel } from "./avatar-hue-label";
+import { HUNTER_AVATAR_TEXT } from "./hunter-portrait";
 import { InstructionsLimit, instructionsTooLong } from "./InstructionsLimit";
 
 export interface FirstAgentDraft {
@@ -77,36 +72,37 @@ export interface FirstAgentSetupProps {
   onCancel?: (() => void) | undefined;
 }
 
-const FIRST_AGENT_FACES: ReadonlyArray<{ shape: SupportedAvatarSilhouetteId; expression: ExpressionId }> = [
-  { shape: "cercle", expression: "attentif" },
-  { shape: "squircle", expression: "curieux" },
-  { shape: "triangle", expression: "neutre" },
-  { shape: "hexagone", expression: "surpris" },
-  { shape: "carre", expression: "attentif" },
-  { shape: "galet", expression: "curieux" },
-  { shape: "pentagone", expression: "neutre" },
-  { shape: "capsule", expression: "attentif" },
-  { shape: "losange", expression: "curieux" },
-  { shape: "nuage", expression: "surpris" },
-  { shape: "squircle", expression: "neutre" },
-  { shape: "cercle", expression: "curieux" },
-];
-
-export const FIRST_AGENT_AVATAR_SEEDS = FIRST_AGENT_FACES.map((face) => avatarSeedForFace("first-bot", face));
+// Blob faces kept for reference. Suggestion cards now use hunter portraits.
+// const FIRST_AGENT_FACES: ReadonlyArray<{ shape: SupportedAvatarSilhouetteId; expression: ExpressionId }> = [
+//   { shape: "cercle", expression: "attentif" },
+//   { shape: "squircle", expression: "curieux" },
+//   { shape: "triangle", expression: "neutre" },
+//   { shape: "hexagone", expression: "surpris" },
+//   { shape: "carre", expression: "attentif" },
+//   { shape: "galet", expression: "curieux" },
+//   { shape: "pentagone", expression: "neutre" },
+//   { shape: "capsule", expression: "attentif" },
+//   { shape: "losange", expression: "curieux" },
+//   { shape: "nuage", expression: "surpris" },
+//   { shape: "squircle", expression: "neutre" },
+//   { shape: "cercle", expression: "curieux" },
+// ];
+//
+// export const FIRST_AGENT_AVATAR_SEEDS = FIRST_AGENT_FACES.map((face) => avatarSeedForFace("first-bot", face));
 
 const SUGGESTION_MOMENTUM_FRICTION = 0.88;
 const SUGGESTION_MOMENTUM_MINIMUM = 0.01;
 const SUGGESTION_MOMENTUM_MAXIMUM = 1.75;
 const SUGGESTION_DRAG_THRESHOLD = 8;
 const MOTION_FRAME_DURATION = 1000 / 60;
-const FACE_CHOICE_EYE_SCALE = 1.25;
 
 export function createFirstAgentDraft(random: () => number = Math.random): FirstAgentDraft {
-  const index = Math.min(FIRST_AGENT_AVATAR_SEEDS.length - 1, Math.floor(random() * FIRST_AGENT_AVATAR_SEEDS.length));
+  const index = Math.min(HUNTER_AVATARS.length - 1, Math.floor(random() * HUNTER_AVATARS.length));
+  const hunter = HUNTER_AVATARS[index] ?? HUNTER_AVATARS[0];
   return {
     name: currentText().t("agent.setup.nameFallback"),
     purpose: "",
-    avatarSeed: FIRST_AGENT_AVATAR_SEEDS[index] ?? "first-bot",
+    avatarSeed: hunter ? hunterAvatarSeed(hunter.id) : "first-bot",
     avatarHue: null,
     suggestionId: null,
     provider: "codex",
@@ -120,7 +116,7 @@ export const FIRST_AGENT_SUGGESTIONS: FirstAgentSuggestion[] = [
     nameKey: "agent.setup.suggestion.inboxHelper.name",
     descriptionKey: "agent.setup.suggestion.inboxHelper.description",
     purposeKey: "agent.setup.suggestion.inboxHelper.purpose",
-    avatarSeed: FIRST_AGENT_AVATAR_SEEDS[1] ?? "first-bot:inbox",
+    avatarSeed: hunterAvatarSeed("kael-vorn"),
     avatarHue: 320,
     animationOffset: 0.15,
   },
@@ -129,7 +125,7 @@ export const FIRST_AGENT_SUGGESTIONS: FirstAgentSuggestion[] = [
     nameKey: "agent.setup.suggestion.tripPlanner.name",
     descriptionKey: "agent.setup.suggestion.tripPlanner.description",
     purposeKey: "agent.setup.suggestion.tripPlanner.purpose",
-    avatarSeed: FIRST_AGENT_AVATAR_SEEDS[2] ?? "first-bot:travel",
+    avatarSeed: hunterAvatarSeed("ryn-hale"),
     avatarHue: 215,
     animationOffset: 0.65,
   },
@@ -138,7 +134,7 @@ export const FIRST_AGENT_SUGGESTIONS: FirstAgentSuggestion[] = [
     nameKey: "agent.setup.suggestion.personalOrganizer.name",
     descriptionKey: "agent.setup.suggestion.personalOrganizer.description",
     purposeKey: "agent.setup.suggestion.personalOrganizer.purpose",
-    avatarSeed: FIRST_AGENT_AVATAR_SEEDS[3] ?? "first-bot:organizer",
+    avatarSeed: hunterAvatarSeed("mira-solen"),
     avatarHue: 55,
     animationOffset: 1.2,
   },
@@ -147,7 +143,7 @@ export const FIRST_AGENT_SUGGESTIONS: FirstAgentSuggestion[] = [
     nameKey: "agent.setup.suggestion.shoppingScout.name",
     descriptionKey: "agent.setup.suggestion.shoppingScout.description",
     purposeKey: "agent.setup.suggestion.shoppingScout.purpose",
-    avatarSeed: FIRST_AGENT_AVATAR_SEEDS[4] ?? "first-bot:shopping",
+    avatarSeed: hunterAvatarSeed("sera-quinn"),
     avatarHue: 150,
     animationOffset: 1.8,
   },
@@ -156,7 +152,7 @@ export const FIRST_AGENT_SUGGESTIONS: FirstAgentSuggestion[] = [
     nameKey: "agent.setup.suggestion.writingPartner.name",
     descriptionKey: "agent.setup.suggestion.writingPartner.description",
     purposeKey: "agent.setup.suggestion.writingPartner.purpose",
-    avatarSeed: FIRST_AGENT_AVATAR_SEEDS[5] ?? "first-bot:writing",
+    avatarSeed: hunterAvatarSeed("vesper-kade"),
     avatarHue: 30,
     animationOffset: 2.45,
   },
@@ -165,7 +161,7 @@ export const FIRST_AGENT_SUGGESTIONS: FirstAgentSuggestion[] = [
     nameKey: "agent.setup.suggestion.learningCoach.name",
     descriptionKey: "agent.setup.suggestion.learningCoach.description",
     purposeKey: "agent.setup.suggestion.learningCoach.purpose",
-    avatarSeed: FIRST_AGENT_AVATAR_SEEDS[6] ?? "first-bot:learning",
+    avatarSeed: hunterAvatarSeed("idris-fen"),
     avatarHue: 245,
     animationOffset: 3.15,
   },
@@ -468,31 +464,41 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
 
           <fieldset class="first-agent-avatar-fieldset first-agent-face-fieldset" disabled={props.submitting}>
             <legend class="sr-only">{t("agent.setup.face")}</legend>
-            <div class="first-agent-face-options">
-              <For each={FIRST_AGENT_AVATAR_SEEDS}>
-                {(seed, index) => (
-                  <Button
-                    variant="ghost"
-                    type="button"
-                    size="sm"
-                    class="first-agent-face-choice"
-                    aria-label={t("agent.setup.faceOption", { number: index() + 1 })}
-                    aria-pressed={props.value.avatarSeed === seed ? "true" : "false"}
-                    data-cuelume-tap="select"
-                    onClick={() => updateDraft({ avatarSeed: seed })}
-                  >
-                    <AgentAvatar
-                      seed={seed}
-                      hue={props.value.avatarHue}
-                      color={props.value.avatarColor ?? null}
-                      motion="idle"
-                      animationOffset={index() * 0.16}
-                      eyeScale={FACE_CHOICE_EYE_SCALE}
-                    />
-                  </Button>
-                )}
+            <div class="first-agent-face-options first-agent-hunter-options">
+              <For each={HUNTER_AVATARS}>
+                {(hunter) => {
+                  const text = HUNTER_AVATAR_TEXT[hunter.id];
+                  const seed = hunterAvatarSeed(hunter.id);
+                  const selected = () => props.value.avatarSeed === seed;
+                  return (
+                    <Button
+                      variant="ghost"
+                      type="button"
+                      size="sm"
+                      class="first-agent-face-choice first-agent-hunter-choice"
+                      aria-label={t("agentSettings.avatar.hunterOption", {
+                        name: t(text.name),
+                        rank: hunter.rank,
+                        role: t(text.role),
+                      })}
+                      aria-pressed={selected() ? "true" : "false"}
+                      data-cuelume-tap="select"
+                      onClick={() => updateDraft({ avatarSeed: seed, suggestionId: null })}
+                    >
+                      <AgentAvatar
+                        seed={seed}
+                        hue={props.value.avatarHue}
+                        color={props.value.avatarColor ?? null}
+                        motion="idle"
+                      />
+                    </Button>
+                  );
+                }}
               </For>
             </div>
+            <Show when={hunterAvatarId(props.value.avatarSeed)}>
+              {(id) => <p class="first-agent-hunter-caption">{t(HUNTER_AVATAR_TEXT[id()].name)}</p>}
+            </Show>
           </fieldset>
 
           <div class="first-agent-fields">

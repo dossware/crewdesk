@@ -135,9 +135,14 @@ export interface SettingsModalProps {
 
 export function SettingsModal(props: SettingsModalProps) {
   const i18n = useI18n();
-  const [activeTab, setActiveTab] = createSignal<SettingsTab>(
-    untrack(() => (props.initialTab === "hosted-servers" ? "billing" : props.initialTab)) ?? "general",
-  );
+  const tabWindow = () => ({ platform: props.appInfo?.platform, chatWindow: props.chatWindow === true });
+  const shownTab = (tab: SettingsTab | undefined): SettingsTab =>
+    tab && settingsTabShown(tab === "hosted-servers" ? "billing" : tab, tabWindow())
+      ? tab === "hosted-servers"
+        ? "billing"
+        : tab
+      : "general";
+  const [activeTab, setActiveTab] = createSignal<SettingsTab>(untrack(() => shownTab(props.initialTab)));
   let modalElement: HTMLElement | undefined;
   const profile = createSettingsProfileStore(props, () => activeTab() === "profile");
   const profileActivity = createProfileActivityStore(
@@ -194,7 +199,7 @@ export function SettingsModal(props: SettingsModalProps) {
       return tab === "hosted-servers" ? "billing" : tab;
     },
     (tab) => {
-      if (!tab) return;
+      if (!tab || !settingsTabShown(tab, untrack(tabWindow))) return;
       setActiveTab(tab);
     },
   );

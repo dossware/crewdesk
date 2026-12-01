@@ -9,17 +9,12 @@ import type {
   CreateAgentInput,
   QueueSnapshot,
 } from "@openbot/contracts/ipc";
-import {
-  CHANNEL_CHATS_CAPABILITY,
-  isAgentProviderRef,
-  MCP_SERVERS_CAPABILITY,
-  STORAGE_CAPABILITY,
-} from "@openbot/contracts/ipc";
+import { CHANNEL_CHATS_CAPABILITY, isAgentProviderRef, MCP_SERVERS_CAPABILITY } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
-import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { MCP_ROUTES } from "@openbot/contracts/team-protocol/mcp-v1";
-import { PROVIDERS_V8_CAPABILITY, PROVIDERS_V8_ROUTES } from "@openbot/contracts/team-protocol/providers-v8";
+import { PROVIDERS_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/providers-v1";
+import { PROVIDERS_V8_ROUTES } from "@openbot/contracts/team-protocol/providers-v8";
 import type { RemoteTeamHost } from "@openbot/team-client/remote-directory";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
 import {
@@ -246,14 +241,14 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
     if (path === TEAM_API_ROUTES.agents.status && method === "GET") {
       return decode(await buildStatus(api));
     }
-    if (path === PROVIDERS_V8_ROUTES.apiKeyState) {
+    if (path === PROVIDERS_V8_ROUTES.apiKeyState || path === PROVIDERS_ADMIN_ROUTES.apiKeyState) {
       const settings = await api.getSettings();
       const provider = isDynamicRecord(body) && isString(body.provider) ? body.provider : "";
       const local = PROVIDER_TO_LOCAL[provider];
       const status = settings.keyPresent && settings.provider === local ? "saved" : "missing";
       return decode({ status });
     }
-    if (path === PROVIDERS_V8_ROUTES.apiKeySet) {
+    if (path === PROVIDERS_V8_ROUTES.apiKeySet || path === PROVIDERS_ADMIN_ROUTES.apiKeySet) {
       if (!isDynamicRecord(body) || !isString(body.provider) || !isString(body.key)) {
         throw new Error("Enter a provider API key.");
       }
@@ -262,10 +257,10 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
       await api.saveSettings({ provider: local, apiKey: body.key });
       return decode({});
     }
-    if (path === PROVIDERS_V8_ROUTES.apiKeyClear) {
+    if (path === PROVIDERS_V8_ROUTES.apiKeyClear || path === PROVIDERS_ADMIN_ROUTES.apiKeyClear) {
       throw new Error("Clearing a saved key is not supported yet. Save a new key to replace it.");
     }
-    if (path === PROVIDERS_V8_ROUTES.runtimesStatus) {
+    if (path === PROVIDERS_V8_ROUTES.runtimesStatus || path === PROVIDERS_ADMIN_ROUTES.runtimesStatus) {
       return decode({
         revision: 1,
         providers: (["claude", "codex"] as const).map((id) => ({
@@ -416,15 +411,7 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
     async connect() {
       connected = true;
       events.connection({ hostId: LOCAL_HOST_ID, state: "online", message: null });
-      return [
-        "conversation-pagination",
-        "agent-create-model",
-        AGENT_TASKS_CAPABILITY,
-        STORAGE_CAPABILITY,
-        PROVIDERS_V8_CAPABILITY,
-        CHANNEL_CHATS_CAPABILITY,
-        MCP_SERVERS_CAPABILITY,
-      ];
+      return ["conversation-pagination", "agent-create-model", CHANNEL_CHATS_CAPABILITY, MCP_SERVERS_CAPABILITY];
     },
     async disconnect() {
       connected = false;

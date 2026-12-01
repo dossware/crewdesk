@@ -996,17 +996,20 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                   }
                   return value;
                 };
+                const canConnect = () =>
+                  Boolean(props.onConnectProvider) && (props.canConnectProvider?.(status().id) ?? true);
                 const runtimeAction = () => {
-                  if (runtime()?.phase === "downloading") return "Cancel" as const;
+                  if (runtime()?.phase === "downloading")
+                    return props.onCancelProviderDownload ? ("Cancel" as const) : undefined;
                   if (available() || status().connectionState === "connecting") return undefined;
                   if (accountId()) return undefined;
-                  if (runtime()?.phase === "ready") return "Connect" as const;
-                  if (runtime()?.phase === "download-error") return "Retry" as const;
-                  if (runtime()?.phase === "not-downloaded") return "Download" as const;
+                  if (runtime()?.phase === "ready") return canConnect() ? ("Connect" as const) : undefined;
+                  if (runtime()?.phase === "download-error")
+                    return props.onDownloadProvider ? ("Retry" as const) : undefined;
+                  if (runtime()?.phase === "not-downloaded")
+                    return props.onDownloadProvider ? ("Download" as const) : undefined;
                   if (status().state === "sign-in-required" || status().state === "error") {
-                    return props.onConnectProvider && (props.canConnectProvider?.(status().id) ?? true)
-                      ? ("Connect" as const)
-                      : undefined;
+                    return canConnect() ? ("Connect" as const) : undefined;
                   }
                   return undefined;
                 };

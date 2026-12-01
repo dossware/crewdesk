@@ -5,6 +5,7 @@ import { creditsRailWallet } from "@openbot/ui/features/credits/credits-store";
 import { RailMoveCreditsDialog } from "@openbot/ui/features/credits/MoveCreditsDialog";
 import { ServerMenu } from "@openbot/ui/features/servers/ServerMenu";
 import { PageRail, type PageRailPage } from "@openbot/ui/features/window/PageRail";
+import { SIMPLE_EVERYDAY_DESKTOP } from "@openbot/ui/simple-everyday-desktop";
 import { useText } from "@openbot/ui/text";
 import { createSignal, Show } from "solid-js";
 import { appPort } from "../../app-port";
@@ -126,7 +127,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       onPinChange={layout.setRailPinned}
       usageRows={usageRows()}
       customAgentUsage={localAgentUsage()}
-      mediaCredits={mediaCredits()}
+      mediaCredits={SIMPLE_EVERYDAY_DESKTOP ? [] : mediaCredits()}
       creditModels={creditModels()}
       onMediaCredits={(provider) => {
         windowPage.leavePricing();
@@ -135,16 +136,16 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
         setSkillsMarketplaceOpen(true);
       }}
       onAgents={() => windowPage.showAgents()}
-      onWorkflows={() => windowPage.openWorkflows(null)}
-      onPreloadWorkflows={() => void WorkflowsPage.preload()}
+      onWorkflows={SIMPLE_EVERYDAY_DESKTOP ? undefined : () => windowPage.openWorkflows(null)}
+      onPreloadWorkflows={SIMPLE_EVERYDAY_DESKTOP ? undefined : () => void WorkflowsPage.preload()}
       onSchedule={windowPage.openSchedule}
       onTasks={tasksAvailable() ? windowPage.openTasks : undefined}
       onUsage={windowPage.openUsage}
       onLibrary={serverHasStorage(activeServer()) ? windowPage.openLibrary : undefined}
       onProviders={openProviders()}
-      onCrm={crmRailAction()}
-      onCrmConnectors={crmConnectorsAction()}
-      onCredits={creditsRailAction()}
+      onCrm={SIMPLE_EVERYDAY_DESKTOP ? undefined : crmRailAction()}
+      onCrmConnectors={SIMPLE_EVERYDAY_DESKTOP ? undefined : crmConnectorsAction()}
+      onCredits={SIMPLE_EVERYDAY_DESKTOP ? undefined : creditsRailAction()}
       creditBalance={creditWallet()?.balance}
       creditWelcome={creditWallet()?.welcome}
       creditWalletName={creditWallet()?.name}
@@ -157,12 +158,12 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       hiddenItems={layout.railHidden()}
       onHiddenChange={layout.setRailHidden}
       onMarketplace={
-        ENABLED_MARKETPLACE
-          ? () => {
+        SIMPLE_EVERYDAY_DESKTOP || !ENABLED_MARKETPLACE
+          ? undefined
+          : () => {
               windowPage.leavePricing();
               setSkillsMarketplaceOpen(true);
             }
-          : undefined
       }
       onSettings={(button) => (updateNotice() ? openAppSettings(button, "updates") : windowPage.openSettings(button))}
       settingsNotice={updateNotice()}

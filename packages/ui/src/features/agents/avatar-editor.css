@@ -184,7 +184,8 @@
 
 .avatar-editor-actions button:active,
 .avatar-face-choice:active,
-.avatar-color-choice:active {
+.avatar-color-choice:active,
+.avatar-hunter-choice:active {
   scale: 0.96;
 }
 
@@ -278,6 +279,79 @@
   height: 18px;
   border-radius: var(--openbot-radius-pill);
   box-shadow: inset 0 0 0 1px var(--openbot-border-strong);
+}
+
+.agent-avatar.agent-avatar-hunter {
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1.5px var(--hunter-accent, transparent),
+    0 0 12px var(--hunter-accent, transparent);
+}
+
+.hunter-portrait-frame > svg > circle {
+  fill: none;
+  stroke: var(--hunter-accent, currentColor);
+}
+
+.agent-avatar-hunter [data-accent] {
+  fill: var(--hunter-accent, currentColor);
+  stroke: var(--hunter-accent, currentColor);
+}
+
+.hunter-portrait-frame,
+.hunter-portrait-frame > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.avatar-hunter-grid {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px 10px 12px;
+}
+
+.avatar-hunter-choice {
+  display: grid;
+  width: 100%;
+  height: auto;
+  min-height: 96px;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  border: 1px solid transparent;
+  border-radius: var(--openbot-radius-md);
+  background: transparent;
+  padding: 6px 4px;
+  color: var(--openbot-text-secondary);
+  transition-property: scale, background-color, box-shadow;
+  transition-duration: var(--openbot-duration-normal), var(--openbot-duration-hover), var(--openbot-duration-hover);
+  transition-timing-function: ease-out;
+}
+
+.avatar-hunter-choice:hover {
+  background: var(--openbot-hover);
+}
+
+.avatar-hunter-choice .agent-avatar {
+  width: 72px;
+  height: 72px;
+}
+
+.avatar-hunter-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  font-weight: 560;
+  line-height: 1.15;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .avatar-color-swatch-auto {
