@@ -23,6 +23,7 @@ import { LeaveServerDialog } from "@openbot/ui/features/servers/LeaveServerDialo
 import { RestartServerDialog } from "@openbot/ui/features/servers/RestartServerDialog";
 import type { HostedSiteDeleteResult } from "@openbot/ui/features/settings/stores/hosted-sites-store";
 import { sidebarAgentOrder } from "@openbot/ui/features/sidebar/sidebar-agent-order";
+import { SIMPLE_EVERYDAY_DESKTOP } from "@openbot/ui/simple-everyday-desktop";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, Loading, onCleanup, Show, untrack } from "solid-js";
 import { actionToast } from "./action-toast";
@@ -427,7 +428,7 @@ function HostedUpsell(props: AccountProps) {
   return (
     <HostedServerUpsell
       accountId={props.account().id}
-      canOffer={canOfferHostedServer()}
+      canOffer={!SIMPLE_EVERYDAY_DESKTOP && canOfferHostedServer()}
       serverId={upsellServerId()}
       activeHostRoutineIds={localActiveRoutineIds}
       host={upsellHost()}

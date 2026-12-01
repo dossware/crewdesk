@@ -2721,7 +2721,8 @@ textarea {
   }
 }
 
-.agent-avatar[data-avatar="image"][data-mood="asleep"] {
+.agent-avatar[data-avatar="image"][data-mood="asleep"],
+.agent-avatar[data-avatar="hunter"][data-mood="asleep"] {
   opacity: 0.6;
 }
 

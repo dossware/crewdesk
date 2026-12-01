@@ -1,5 +1,6 @@
 import { avatarHeadColor, avatarStyleForSeed } from "@openbot/brand/bloub-avatar";
 import { type AvatarMood, avatarMoodIsBusy, avatarMoodPresentation } from "@openbot/brand/bloub-avatar-motion";
+import { hunterAvatarId } from "@openbot/brand/hunter-avatars";
 import type { AvatarColor, AvatarHue } from "@openbot/contracts/ipc";
 import { Canvas, Picture } from "@shopify/react-native-skia";
 import { Image } from "expo-image";
@@ -42,6 +43,7 @@ import { showsOnline } from "@/features/workspace/model/server-status";
 import { useMotionPreference } from "@/shared/lib/motion";
 import { useScreenFocusedWhile } from "@/shared/lib/use-screen-focused-while";
 import { AgentPhoto, type AgentPhotoProps } from "./agent-photo";
+import { HunterPortrait } from "./hunter-avatar";
 
 interface BloubAvatarProps extends AgentPhotoProps {
   agentId: string;
@@ -117,23 +119,30 @@ export const BloubAvatarPreview = memo(function BloubAvatarPreview(
   props: Omit<BloubAvatarProps, "agentId"> & AgentPhotoProps & AvatarPreviewOptions,
 ) {
   const size = props.size ?? 54;
+  const portrait = hunterAvatarId(props.seed);
   return (
     <AgentPhoto
       {...props}
       size={size}
       rings={props.rings ? !props.disconnected && avatarMoodPresentation(props.mood ?? "idle").rings : undefined}
     >
-      <PlushAvatar
-        seed={props.seed}
-        hue={props.hue}
-        color={props.color ?? null}
-        size={size}
-        mood={props.mood}
-        animateIdle={props.animateIdle}
-        paused={props.paused}
-        disconnected={props.disconnected}
-        transition={props.transition}
-      />
+      {portrait ? (
+        <View style={{ opacity: props.disconnected ? DISCONNECTED_APPEARANCE.opacity : 1 }}>
+          <HunterPortrait id={portrait} size={size} />
+        </View>
+      ) : (
+        <PlushAvatar
+          seed={props.seed}
+          hue={props.hue}
+          color={props.color ?? null}
+          size={size}
+          mood={props.mood}
+          animateIdle={props.animateIdle}
+          paused={props.paused}
+          disconnected={props.disconnected}
+          transition={props.transition}
+        />
+      )}
     </AgentPhoto>
   );
 });
@@ -410,6 +419,14 @@ export const AvatarThumbnail = memo(function AvatarThumbnail({
   disconnected?: boolean;
   animateColor?: boolean;
 }) {
+  const portrait = hunterAvatarId(seed);
+  if (portrait) {
+    return (
+      <View pointerEvents="none" style={{ opacity: disconnected ? DISCONNECTED_APPEARANCE.opacity : 1 }}>
+        <HunterPortrait id={portrait} size={size} />
+      </View>
+    );
+  }
   const drawn = size * PLUSH_BODY_SCALE;
   return (
     <View

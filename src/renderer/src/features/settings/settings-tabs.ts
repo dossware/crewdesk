@@ -18,6 +18,7 @@ import {
   UserRound,
 } from "@openbot/ui";
 import { SHORTCUT_COMMANDS, SHORTCUT_TITLES } from "@openbot/ui/features/settings/keyboard-shortcuts";
+import { SIMPLE_EVERYDAY_DESKTOP } from "@openbot/ui/simple-everyday-desktop";
 
 export type SettingsTab =
   | "general"
@@ -277,10 +278,21 @@ export function navItem(tab: SettingsTab): SettingsNavItem {
   return found;
 }
 
+const EVERYDAY_HIDDEN_TABS = new Set<SettingsTab>([
+  "billing",
+  "referral",
+  "mobile-connect",
+  "dynamic-island",
+  "agent-dock",
+  "computer-use",
+  "hosted-servers",
+]);
+
 export function settingsTabShown(
   tab: SettingsTab,
   window: { platform: AppInfo["platform"] | undefined; chatWindow: boolean },
 ): boolean {
+  if (SIMPLE_EVERYDAY_DESKTOP && EVERYDAY_HIDDEN_TABS.has(tab)) return false;
   if (tab === "hosted-servers") return false;
   if (tab === "dynamic-island") return dynamicIslandSettingsShown(window.platform, window.chatWindow);
   if (tab === "agent-dock") return window.platform !== undefined && !window.chatWindow;

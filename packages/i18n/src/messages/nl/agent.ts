@@ -10,7 +10,6 @@ export const messages = {
   "agent.setup.colorAutomatic": "Automatische agentkleur",
   "agent.setup.colorOption": "Agentkleur {color}",
   "agent.setup.face": "Agentgezicht",
-  "agent.setup.faceOption": "Agentgezicht {number}",
   "agent.setup.name": "Naam",
   "agent.setup.purpose": "Waarmee moet deze agent helpen?",
   "agent.setup.purposePlaceholder": "Reizen plannen, opties vergelijken of helpen met dagelijks werk.",

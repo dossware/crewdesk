@@ -127,9 +127,37 @@
   background: var(--openbot-hover);
 }
 
-.first-agent-face-choice[aria-pressed="true"] {
+.first-agent-face-choice[aria-pressed="true"],
+.first-agent-hunter-choice[aria-pressed="true"] {
   border-color: var(--openbot-accent-text);
   box-shadow: 0 0 0 2px var(--openbot-accent-soft);
+}
+
+.first-agent-hunter-options {
+  flex-wrap: wrap;
+  gap: var(--openbot-space-1);
+}
+
+.ui-button.first-agent-hunter-choice {
+  width: 48px;
+  height: 48px;
+  flex-basis: 48px;
+}
+
+.first-agent-hunter-choice .agent-avatar {
+  --agent-avatar-optical-offset: 0px;
+
+  width: 40px;
+  height: 40px;
+}
+
+.first-agent-hunter-caption {
+  margin: var(--openbot-space-1) 0 0;
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  font-weight: 560;
+  line-height: var(--openbot-leading-sm);
+  text-align: center;
 }
 
 .first-agent-color-swatch {

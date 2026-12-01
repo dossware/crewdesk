@@ -1,3 +1,4 @@
+import { hunterAvatarId } from "@openbot/brand/hunter-avatars";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   agentPermissionLevel,
@@ -415,7 +416,11 @@ function AgentForm({
           showFaces={!hasPhoto}
           photoField={photoField}
           disabled={saving || pickingPhoto}
-          onSeedChange={changeAvatarSeed}
+          photoVisible={hasPhoto}
+          onSeedChange={(next) => {
+            changeAvatarSeed(next);
+            if (hunterAvatarId(next)) setPhoto(null);
+          }}
           onColorChange={changeAvatarColor}
         />
       ) : null}

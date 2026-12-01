@@ -82,6 +82,7 @@
     "./features/agent-dock/AgentDock": "./src/features/agent-dock/AgentDock.tsx",
     "./features/agent-dock/AgentDockChat": "./src/features/agent-dock/AgentDockChat.tsx",
     "./features/agent-dock/agent-dock.css": "./src/features/agent-dock/agent-dock.css",
+    "./simple-everyday-desktop": "./src/simple-everyday-desktop.ts",
     "./features/agents/AgentAvatar": "./src/features/agents/AgentAvatar.tsx",
     "./features/agents/AgentPicker": "./src/features/agents/AgentPicker.tsx",
     "./features/agents/AgentSearchSelect": "./src/features/agents/AgentSearchSelect.tsx",

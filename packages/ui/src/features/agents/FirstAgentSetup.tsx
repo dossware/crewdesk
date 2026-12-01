@@ -1,4 +1,5 @@
 import type { ExpressionId } from "@norbert_bodziony/bloub";
+import { HUNTER_AVATARS, hunterAvatarId, hunterAvatarSeed } from "@openbot/brand/hunter-avatars";
 import { agentProviderDescriptor } from "@openbot/contracts/agent-providers";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
@@ -29,6 +30,7 @@ import { currentText, useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { AgentAvatar } from "./AgentAvatar";
 import { avatarColorChoiceLabel } from "./avatar-hue-label";
+import { HUNTER_AVATAR_TEXT } from "./hunter-portrait";
 import { InstructionsLimit, instructionsTooLong } from "./InstructionsLimit";
 
 export interface FirstAgentDraft {
@@ -99,14 +101,14 @@ const SUGGESTION_MOMENTUM_MINIMUM = 0.01;
 const SUGGESTION_MOMENTUM_MAXIMUM = 1.75;
 const SUGGESTION_DRAG_THRESHOLD = 8;
 const MOTION_FRAME_DURATION = 1000 / 60;
-const FACE_CHOICE_EYE_SCALE = 1.25;
 
 export function createFirstAgentDraft(random: () => number = Math.random): FirstAgentDraft {
-  const index = Math.min(FIRST_AGENT_AVATAR_SEEDS.length - 1, Math.floor(random() * FIRST_AGENT_AVATAR_SEEDS.length));
+  const index = Math.min(HUNTER_AVATARS.length - 1, Math.floor(random() * HUNTER_AVATARS.length));
+  const hunter = HUNTER_AVATARS[index] ?? HUNTER_AVATARS[0];
   return {
     name: currentText().t("agent.setup.nameFallback"),
     purpose: "",
-    avatarSeed: FIRST_AGENT_AVATAR_SEEDS[index] ?? "first-bot",
+    avatarSeed: hunter ? hunterAvatarSeed(hunter.id) : "first-bot",
     avatarHue: null,
     suggestionId: null,
     provider: "codex",
@@ -468,31 +470,41 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
 
           <fieldset class="first-agent-avatar-fieldset first-agent-face-fieldset" disabled={props.submitting}>
             <legend class="sr-only">{t("agent.setup.face")}</legend>
-            <div class="first-agent-face-options">
-              <For each={FIRST_AGENT_AVATAR_SEEDS}>
-                {(seed, index) => (
-                  <Button
-                    variant="ghost"
-                    type="button"
-                    size="sm"
-                    class="first-agent-face-choice"
-                    aria-label={t("agent.setup.faceOption", { number: index() + 1 })}
-                    aria-pressed={props.value.avatarSeed === seed ? "true" : "false"}
-                    data-cuelume-tap="select"
-                    onClick={() => updateDraft({ avatarSeed: seed })}
-                  >
-                    <AgentAvatar
-                      seed={seed}
-                      hue={props.value.avatarHue}
-                      color={props.value.avatarColor ?? null}
-                      motion="idle"
-                      animationOffset={index() * 0.16}
-                      eyeScale={FACE_CHOICE_EYE_SCALE}
-                    />
-                  </Button>
-                )}
+            <div class="first-agent-face-options first-agent-hunter-options">
+              <For each={HUNTER_AVATARS}>
+                {(hunter) => {
+                  const text = HUNTER_AVATAR_TEXT[hunter.id];
+                  const seed = hunterAvatarSeed(hunter.id);
+                  const selected = () => props.value.avatarSeed === seed;
+                  return (
+                    <Button
+                      variant="ghost"
+                      type="button"
+                      size="sm"
+                      class="first-agent-face-choice first-agent-hunter-choice"
+                      aria-label={t("agentSettings.avatar.hunterOption", {
+                        name: t(text.name),
+                        rank: hunter.rank,
+                        role: t(text.role),
+                      })}
+                      aria-pressed={selected() ? "true" : "false"}
+                      data-cuelume-tap="select"
+                      onClick={() => updateDraft({ avatarSeed: seed, suggestionId: null })}
+                    >
+                      <AgentAvatar
+                        seed={seed}
+                        hue={props.value.avatarHue}
+                        color={props.value.avatarColor ?? null}
+                        motion="idle"
+                      />
+                    </Button>
+                  );
+                }}
               </For>
             </div>
+            <Show when={hunterAvatarId(props.value.avatarSeed)}>
+              {(id) => <p class="first-agent-hunter-caption">{t(HUNTER_AVATAR_TEXT[id()].name)}</p>}
+            </Show>
           </fieldset>
 
           <div class="first-agent-fields">

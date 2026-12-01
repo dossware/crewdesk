@@ -10,7 +10,6 @@ export const messages = {
   "agent.setup.colorAutomatic": "لون الوكيل التلقائي",
   "agent.setup.colorOption": "لون الوكيل {color}",
   "agent.setup.face": "وجه الوكيل",
-  "agent.setup.faceOption": "وجه الوكيل {number}",
   "agent.setup.name": "الاسم",
   "agent.setup.purpose": "بماذا يساعد هذا الوكيل؟",
   "agent.setup.purposePlaceholder": "تخطيط الرحلات، أو مقارنة الخيارات، أو المساعدة في العمل اليومي.",

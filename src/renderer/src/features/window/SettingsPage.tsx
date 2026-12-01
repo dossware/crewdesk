@@ -3,6 +3,7 @@ import { Button, Server, Store } from "@openbot/ui";
 import { CONNECTOR_LISTINGS } from "@openbot/ui/features/connectors/connector-catalog";
 import type { ConnectorId } from "@openbot/ui/features/connectors/connectors";
 import { waitForSettingRow } from "@openbot/ui/features/conversation/agent-setting-links";
+import { SIMPLE_EVERYDAY_DESKTOP } from "@openbot/ui/simple-everyday-desktop";
 import { createEffect, createSignal, For, flush, onCleanup, Show } from "solid-js";
 import { useI18n } from "../../i18n-context";
 import { usePlatform } from "../../platform";
@@ -136,15 +137,15 @@ export function SettingsPage(props: { kind: SettingsKind }) {
     return [
       ...personal,
       ...(activeServerHasProviderSettings(server) ? [PROVIDERS_ROW] : []),
-      ...(serverSupportsCapability(server, "agent-import-v1") ? [IMPORT_ROW] : []),
+      ...(!SIMPLE_EVERYDAY_DESKTOP && serverSupportsCapability(server, "agent-import-v1") ? [IMPORT_ROW] : []),
       ...(serverHasAgentDefaults(server) ? AGENTS_ROWS : []),
       ...(serverHasBackgroundProcesses(server) &&
       canManageStorage(server) &&
       (server.kind === "local" || server.state === "online")
         ? [BACKGROUND_PROCESSES_ROW]
         : []),
-      MARKETPLACE_APPS_ROW,
-      ...connectors.active.available().map(
+      ...(SIMPLE_EVERYDAY_DESKTOP ? [] : [MARKETPLACE_APPS_ROW]),
+      ...(SIMPLE_EVERYDAY_DESKTOP ? [] : connectors.active.available()).map(
         ({ id }): MarketplaceRow => ({
           app: id,
           titleKey: CONNECTOR_LISTINGS[id].title,

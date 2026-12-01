@@ -1,6 +1,7 @@
 import { BloubBot, type ExpressionId, POSES } from "@norbert_bodziony/bloub";
 import { PlushBot, type PlushState, type PlushTransition } from "@norbert_bodziony/bloub/plush";
 import { type AvatarMood, avatarMoodPresentation, type ShapeSafeStateId } from "@openbot/brand/bloub-avatar-motion";
+import { hunterAvatarId } from "@openbot/brand/hunter-avatars";
 import type { AgentStepActivity, AvatarColor, AvatarHue } from "@openbot/contracts/ipc";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import { createEffect, createMemo, createSignal, onSettled, Show } from "solid-js";
@@ -8,6 +9,7 @@ import { useAmbientMotion } from "../../ambient-motion";
 import {
   AVATAR_EXPRESSIONS,
   type AvatarMotion,
+  avatarHeadColor,
   avatarStyleForSeed,
   bloubAvatarProfile,
   type SupportedAvatarSilhouetteId,
@@ -16,6 +18,7 @@ import type { AgentProfile } from "../../data";
 import { documentFocused } from "../../document-focus";
 import { documentStillFaces } from "../../document-rendering";
 import { observeOnScreen } from "../../on-screen";
+import { HunterPortrait } from "./hunter-portrait";
 
 const AVATAR_FPS = 80;
 const BACKGROUND_AVATAR_FPS = 30;
@@ -114,6 +117,9 @@ export function AgentAvatar(props: AgentAvatarProps) {
       setImageFailed(false);
     },
   );
+  const portraitId = createMemo(() =>
+    props.shape !== undefined || props.expression !== undefined ? null : hunterAvatarId(seed()),
+  );
   const className = () => `agent-avatar agent-avatar-motion-${motion()} ${props.class ?? ""}`;
   const ambientMotion = useAmbientMotion();
   const breathe = () => (PLUSH_MOODS[mood()].busy && ambientMotion() ? PHOTO_BREATHE : undefined);
@@ -125,23 +131,42 @@ export function AgentAvatar(props: AgentAvatarProps) {
     <Show
       when={url() && !imageFailed()}
       fallback={
-        <GeneratedAvatar
-          seed={seed()}
-          hue={hue()}
-          color={color()}
-          motion={motion()}
-          mood={mood()}
-          animationOffset={props.animationOffset}
-          shape={props.shape}
-          expression={props.expression}
-          transition={props.transition ?? "pop"}
-          followPointer={props.followPointer === true}
-          workingFaces={props.workingFaces === true}
-          activity={props.activity ?? null}
-          eyeScale={props.eyeScale}
-          class={className()}
-          style={props.style}
-        />
+        <Show
+          when={portraitId()}
+          keyed
+          fallback={
+            <GeneratedAvatar
+              seed={seed()}
+              hue={hue()}
+              color={color()}
+              motion={motion()}
+              mood={mood()}
+              animationOffset={props.animationOffset}
+              shape={props.shape}
+              expression={props.expression}
+              transition={props.transition ?? "pop"}
+              followPointer={props.followPointer === true}
+              workingFaces={props.workingFaces === true}
+              activity={props.activity ?? null}
+              eyeScale={props.eyeScale}
+              class={className()}
+              style={props.style}
+            />
+          }
+        >
+          {(id) => (
+            <span
+              class={`${className()} agent-avatar-hunter`}
+              style={{ ...photoStyle(), "--hunter-accent": avatarHeadColor(seed(), hue(), color()) }}
+              data-avatar="hunter"
+              data-mood={mood()}
+              data-breathe={breathe()}
+              aria-hidden="true"
+            >
+              <HunterPortrait id={id} />
+            </span>
+          )}
+        </Show>
       }
     >
       <span

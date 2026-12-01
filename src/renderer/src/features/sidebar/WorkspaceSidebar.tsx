@@ -11,6 +11,7 @@ import { type SidebarPromoCard, SidebarPromoDeck } from "@openbot/ui/features/si
 import { sidebarAgentOrder } from "@openbot/ui/features/sidebar/sidebar-agent-order";
 import { sidebarChannelWaits } from "@openbot/ui/features/sidebar/sidebar-agent-states";
 import { teamMemberName } from "@openbot/ui/features/team/TeamPersonAvatar";
+import { SIMPLE_EVERYDAY_DESKTOP } from "@openbot/ui/simple-everyday-desktop";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, onSettled, Show } from "solid-js";
 import { appPort } from "../../app-port";
@@ -192,10 +193,14 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
   const chromeExtensionCardShown = createMemo(
     () => centralAuth().status === "signed_in" && !chromeExtensionDismissed(),
   );
-  const promoCards = createMemo(() => [
-    ...(chromeExtensionCardShown() ? [chromeExtensionCard] : []),
-    ...(mobileAppDismissed() ? [] : [mobileAppPromoCard]),
-  ]);
+  const promoCards = createMemo(() =>
+    SIMPLE_EVERYDAY_DESKTOP
+      ? []
+      : [
+          ...(chromeExtensionCardShown() ? [chromeExtensionCard] : []),
+          ...(mobileAppDismissed() ? [] : [mobileAppPromoCard]),
+        ],
+  );
   const communityCard = createCommunityCardVisibility();
   const alertCards = createSidebarAlertCards(activeServer);
   createEffect(serverSettingsOpen, (open, wasOpen) => {
@@ -289,7 +294,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
                 onInstallServer: serverActions.addMenuInstallServer(),
                 addCreatesServer: serverActions.addCreatesServer(),
                 hiddenServers: serverActions.hiddenServers(),
-                credits: windowPage.creditsMenu(),
+                credits: SIMPLE_EVERYDAY_DESKTOP ? undefined : windowPage.creditsMenu(),
                 ...serverActions.callbacks,
               }
             : undefined
@@ -375,6 +380,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
             </Show>
             <Show
               when={
+                !SIMPLE_EVERYDAY_DESKTOP &&
                 !platform.landingPreview &&
                 !alertCards.shown() &&
                 promoCards().length === 0 &&
@@ -390,6 +396,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
             <SidebarUpdateIsland />
           </>
         }
+        marketplaceSupported={!SIMPLE_EVERYDAY_DESKTOP}
         onOpenMarketplace={() => setSkillsMarketplaceOpen(true)}
         agentsConnecting={agentListConnecting()}
         emptyAction={

@@ -14,6 +14,7 @@ import {
   SUPPORTED_AVATAR_SILHOUETTES,
   type SupportedAvatarSilhouetteId,
 } from "@openbot/brand/bloub-avatar";
+import { HUNTER_AVATARS, type HunterAvatarId, hunterAvatarId, hunterAvatarSeed } from "@openbot/brand/hunter-avatars";
 import type { AvatarColor, AvatarHue } from "@openbot/contracts/ipc";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { Button, Typography } from "heroui-native";
@@ -24,6 +25,7 @@ import { memo, type ReactNode, useCallback, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import { AgentColorGlow } from "@/features/agents/components/agent-color-glow";
 import { AvatarThumbnail, BloubAvatarPreview } from "@/features/agents/components/bloub-avatar";
+import { HunterPortrait, MOBILE_HUNTER_TEXT } from "@/features/agents/components/hunter-avatar";
 import { UsageSegments } from "@/features/agents/components/usage-segments";
 import { type AvatarFace, avatarSeedForStyledFace, randomAvatarFace } from "@/features/agents/model/avatar-candidates";
 import { haptics } from "@/shared/lib/haptics";
@@ -76,6 +78,7 @@ interface AgentAppearancePickerProps extends AgentPhotoProps {
   showFaces?: boolean;
   colorGlow?: boolean;
   disabled: boolean;
+  photoVisible?: boolean;
   onSeedChange: (seed: string) => void;
   onColorChange: (value: AgentColorValue) => void;
 }
@@ -97,6 +100,7 @@ export function AgentAppearancePicker({
   showFaces = true,
   colorGlow = false,
   disabled,
+  photoVisible = false,
   onSeedChange,
   onColorChange,
 }: AgentAppearancePickerProps) {
@@ -107,6 +111,7 @@ export function AgentAppearancePicker({
   const style = avatarStyleForSeed(seed);
   const { shape, expression } = bloubAvatarProfile(seed, null);
   const resetSeed = useMemo(() => avatarDefaultSeed(faceKey, style), [faceKey, style]);
+  const portraitVisible = hunterAvatarId(seed) !== null && !photoVisible;
 
   const selectSeed = useCallback(
     (next: string) => {
@@ -164,6 +169,12 @@ export function AgentAppearancePicker({
       ) : null}
       {showFaces ? (
         <>
+          <HunterAvatarOptions
+            seed={seed}
+            visible={portraitVisible}
+            disabled={disabled}
+            onSelect={(id) => selectSeed(hunterAvatarSeed(id))}
+          />
           <AvatarStyleOptions style={style} disabled={disabled} onStyleChange={selectStyle} />
           <AvatarShapeOptions
             faceKey={faceKey}
@@ -178,6 +189,7 @@ export function AgentAppearancePicker({
             canReset={seed !== resetSeed}
             onReset={resetFace}
             onShuffle={shuffleFace}
+            faceChosen={!portraitVisible}
           />
           <AvatarEyesOptions
             faceKey={faceKey}
@@ -189,11 +201,62 @@ export function AgentAppearancePicker({
             shownColor={targetColor}
             disabled={disabled}
             onSelect={selectFace}
+            faceChosen={!portraitVisible}
           />
           <AvatarColorOptions hue={hue} color={color} disabled={disabled} onColorChange={onColorChange} />
         </>
       ) : null}
     </View>
+  );
+}
+
+function HunterAvatarOptions(props: {
+  seed: string;
+  visible: boolean;
+  disabled: boolean;
+  onSelect: (id: HunterAvatarId) => void;
+}) {
+  const { t } = useText();
+  return (
+    <AppearanceSection title={t("mobile.agent.appearance.hunters")}>
+      <View
+        className="flex-row flex-wrap"
+        accessibilityRole="radiogroup"
+        accessibilityLabel={t("mobile.agent.appearance.hunters")}
+      >
+        {HUNTER_AVATARS.map((hunter) => {
+          const text = MOBILE_HUNTER_TEXT[hunter.id];
+          const checked = props.visible && props.seed === hunterAvatarSeed(hunter.id);
+          return (
+            <Pressable
+              key={hunter.id}
+              accessibilityRole="radio"
+              accessibilityLabel={t("mobile.agent.appearance.hunterOption", {
+                name: t(text.name),
+                rank: hunter.rank,
+                role: t(text.role),
+              })}
+              accessibilityState={{ checked, disabled: props.disabled }}
+              disabled={props.disabled}
+              onPress={() => {
+                if (checked) return;
+                void haptics.selection();
+                props.onSelect(hunter.id);
+              }}
+              style={{ width: "33.333%" }}
+              className="p-1"
+            >
+              <View className={`items-center gap-1 rounded-xl py-1.5 ${checked ? "bg-foreground/10" : ""}`}>
+                <HunterPortrait id={hunter.id} size={64} />
+                <Typography type="body-xs" className="px-1 text-center" numberOfLines={1}>
+                  {t(text.name)}
+                </Typography>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+    </AppearanceSection>
   );
 }
 
@@ -331,6 +394,7 @@ interface FaceOptionsProps {
   color: AvatarColor | null;
   shownColor: string;
   disabled: boolean;
+  faceChosen: boolean;
   onSelect: (face: Partial<AvatarFace>) => void;
 }
 
@@ -347,6 +411,7 @@ const AvatarShapeOptions = memo(function AvatarShapeOptions({
   color,
   shownColor,
   disabled,
+  faceChosen,
   onSelect,
   canReset,
   onReset,
@@ -391,7 +456,7 @@ const AvatarShapeOptions = memo(function AvatarShapeOptions({
             key={option}
             columns={SHAPE_COLUMNS}
             label={t("mobile.agent.appearance.shapeOption", { number: index + 1 })}
-            checked={option === shape}
+            checked={faceChosen && option === shape}
             disabled={disabled}
             onPress={() => onSelect({ shape: option })}
           >
@@ -418,6 +483,7 @@ const AvatarEyesOptions = memo(function AvatarEyesOptions({
   color,
   shownColor,
   disabled,
+  faceChosen,
   onSelect,
 }: FaceOptionsProps) {
   const { t } = useText();
@@ -438,7 +504,7 @@ const AvatarEyesOptions = memo(function AvatarEyesOptions({
             key={option}
             columns={EYES_COLUMNS}
             label={t("mobile.agent.appearance.eyesOption", { number: index + 1 })}
-            checked={option === expression}
+            checked={faceChosen && option === expression}
             disabled={disabled}
             onPress={() => onSelect({ expression: option })}
           >

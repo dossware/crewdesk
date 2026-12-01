@@ -1,6 +1,7 @@
 import type { CreditMediaModel } from "@openbot/contracts/credit-media";
 import { BookOpen, Bug, CircleQuestionMark, DropdownMenu, Gift, Megaphone, MotionTooltip } from "@openbot/ui";
 import { createSignal, For, Show } from "solid-js";
+import { SIMPLE_EVERYDAY_DESKTOP } from "../../simple-everyday-desktop";
 import { useText } from "../../text";
 import { CreditIcon } from "../credits/CreditIcon";
 import { CreditsExplainerDialog } from "../credits/CreditsExplainerDialog";
@@ -82,14 +83,16 @@ export function HelpMenu(props: HelpMenuProps) {
               <BookOpen class="agent-context-icon size-4" aria-hidden="true" />
               <span>{t("app.help.guides")}</span>
             </DropdownMenu.Item>
-            <DropdownMenu.Item onSelect={explain}>
-              <CreditIcon class="agent-context-icon size-4" />
-              <span>{t("billing.credits.explainer.title")}</span>
-            </DropdownMenu.Item>
-            <DropdownMenu.Item onSelect={() => props.onOpenDiscord()}>
-              <DiscordMark class="agent-context-icon size-4" />
-              <span>{t("app.help.discord")}</span>
-            </DropdownMenu.Item>
+            <Show when={!SIMPLE_EVERYDAY_DESKTOP}>
+              <DropdownMenu.Item onSelect={explain}>
+                <CreditIcon class="agent-context-icon size-4" />
+                <span>{t("billing.credits.explainer.title")}</span>
+              </DropdownMenu.Item>
+              <DropdownMenu.Item onSelect={() => props.onOpenDiscord()}>
+                <DiscordMark class="agent-context-icon size-4" />
+                <span>{t("app.help.discord")}</span>
+              </DropdownMenu.Item>
+            </Show>
             <DropdownMenu.Item onSelect={() => props.onReportProblem()}>
               <Bug class="agent-context-icon size-4" aria-hidden="true" />
               <span>{t("app.help.reportProblem")}</span>

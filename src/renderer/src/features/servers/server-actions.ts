@@ -2,6 +2,7 @@ import type { ServerSummary } from "@openbot/contracts/ipc";
 import { classifyFailure } from "@openbot/telemetry";
 import type { ServerActionCallbacks } from "@openbot/ui/features/servers/ServerActionItems";
 import type { HiddenServer } from "@openbot/ui/features/servers/ServerRail";
+import { SIMPLE_EVERYDAY_DESKTOP } from "@openbot/ui/simple-everyday-desktop";
 import { useText } from "@openbot/ui/text";
 import { actionToast } from "../../action-toast";
 import { usePlatform } from "../../platform";
@@ -86,15 +87,18 @@ export function useServerActions() {
 
   function add(): void {
     if (platform.landingPreview) return;
-    if (hostedServersAvailable()) setAddServerOpen(true, "server_rail");
-    else setJoinServerOpen(true);
-    void refreshHostedServersAvailable();
+    if (!SIMPLE_EVERYDAY_DESKTOP && hostedServersAvailable()) {
+      setAddServerOpen(true, "server_rail");
+      void refreshHostedServersAvailable();
+      return;
+    }
+    setJoinServerOpen(true);
   }
 
   const createLocal = platform.landingPreview ? undefined : () => setCreateLocalServerOpen(true);
 
   function addMenuCreateLocal(): (() => void) | undefined {
-    return hostedServersAvailable() ? undefined : createLocal;
+    return SIMPLE_EVERYDAY_DESKTOP || !hostedServersAvailable() ? createLocal : undefined;
   }
 
   const installServer = platform.landingPreview ? undefined : () => setInstallServerOpen(true);

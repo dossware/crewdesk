@@ -58,6 +58,7 @@ import {
   createSettingsHostedSitesStore,
   type HostedSiteDeleteResult,
 } from "@openbot/ui/features/settings/stores/hosted-sites-store";
+import { SIMPLE_EVERYDAY_DESKTOP } from "@openbot/ui/simple-everyday-desktop";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
@@ -269,6 +270,17 @@ const SECTION_ROWS: Partial<Record<Section, readonly AppTextKey[]>> = {
   experimental: ["server.settings.experimentalCrm"],
 };
 
+const EVERYDAY_HIDDEN_SECTIONS = new Set<Section>([
+  "vault",
+  "sites",
+  "roles",
+  "audit",
+  "desktop",
+  "import",
+  "transfer",
+  "experimental",
+]);
+
 const NAV_SECTIONS: ReadonlyArray<{ value: Section; icon: typeof Settings; group?: AppTextKey }> = [
   { value: "general", icon: Settings },
   { value: "providers", icon: Sparkles },
@@ -370,8 +382,10 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
     if (!props.crm || !actionsAvailable() || !serverCanAdminister(props.server, CRM_CAPABILITY)) return undefined;
     return props.crm;
   }
-  const availableInitialSection = (): Section | null =>
-    props.initialSection === "updates" && !props.hostUpdate ? null : (props.initialSection ?? null);
+  const availableInitialSection = (): Section | null => {
+    const requested = props.initialSection === "updates" && !props.hostUpdate ? null : (props.initialSection ?? null);
+    return requested && sectionSupported(requested) ? requested : null;
+  };
   const published = () => (local() ? props.hostStatus?.phase === "online" : props.server.state === "online");
 
   async function run(key: string, action: () => Promise<void>): Promise<boolean> {
@@ -416,6 +430,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
   const memory = createServerMemorySection(host);
 
   const sectionSupported = (value: Section): boolean => {
+    if (SIMPLE_EVERYDAY_DESKTOP && EVERYDAY_HIDDEN_SECTIONS.has(value)) return false;
     switch (value) {
       case "general":
       case "members":
@@ -472,6 +487,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
     ),
   );
   const marketplaceAppsMatches = () => {
+    if (SIMPLE_EVERYDAY_DESKTOP) return false;
     const needle = props.sectionQuery?.trim().toLocaleLowerCase();
     if (!needle || !props.onOpenMarketplaceApps) return false;
     return t("app.settingsPage.marketplaceApps").toLocaleLowerCase().includes(needle);

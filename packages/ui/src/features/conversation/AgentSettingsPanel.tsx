@@ -1,4 +1,5 @@
 import type { ExpressionId } from "@norbert_bodziony/bloub";
+import { HUNTER_AVATARS, type HunterAvatarId, hunterAvatarId, hunterAvatarSeed } from "@openbot/brand/hunter-avatars";
 import {
   agentProviderDescriptor,
   agentProviderName,
@@ -119,6 +120,7 @@ import {
 } from "solid-js";
 import { useText } from "../../text";
 import { avatarColorChoiceLabel } from "../agents/avatar-hue-label";
+import { HUNTER_AVATAR_TEXT } from "../agents/hunter-portrait";
 import { SERVER_NOTIFICATION_LEVEL_LABELS } from "../servers/ServerActionItems";
 import { AgentChatColorRow } from "../settings/ChatColorSetting";
 import { AgentDeleteDialog } from "./AgentDeleteDialog";
@@ -299,6 +301,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     saveErrorReference: null,
   });
   const avatarUrl = () => props.agent.avatarUrl ?? null;
+  const hunterPortrait = createMemo(() => (avatarUrl() ? null : hunterAvatarId(draft.avatar.seed)));
   const [page, setPage] = createSignal<AgentSettingsPage | null>(null);
   let returnFocusPage: AgentSettingsPage | null = null;
 
@@ -713,6 +716,12 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     }
   }
 
+  async function selectHunterAvatar(id: HunterAvatarId): Promise<void> {
+    const seed = hunterAvatarSeed(id);
+    if (!avatarUrl() && draft.avatar.seed === seed) return;
+    await selectGeneratedAvatar(seed, avatarFace().color);
+  }
+
   async function selectGeneratedAvatar(seed: string, color: string): Promise<void> {
     const seedColor = bloubAvatarProfile(seed, null).color;
     let hue: AvatarHue | null | undefined;
@@ -1102,6 +1111,36 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                     </Button>
                     <div class="avatar-editor-divider" />
                     <div class="avatar-editor-heading">
+                      <span>{t("agentSettings.avatar.hunters")}</span>
+                    </div>
+                    <fieldset class="avatar-hunter-grid" aria-label={t("agentSettings.avatar.hunters")}>
+                      <For each={HUNTER_AVATARS}>
+                        {(hunter) => {
+                          const text = HUNTER_AVATAR_TEXT[hunter.id];
+                          const selected = () => hunterPortrait() === hunter.id;
+                          return (
+                            <Button
+                              variant="ghost"
+                              type="button"
+                              class={["avatar-hunter-choice", { "avatar-choice-selected": selected() }]}
+                              aria-label={t("agentSettings.avatar.hunterOption", {
+                                name: t(text.name),
+                                rank: hunter.rank,
+                                role: t(text.role),
+                              })}
+                              aria-pressed={selected() ? "true" : "false"}
+                              data-cuelume-tap="select"
+                              onClick={() => void selectHunterAvatar(hunter.id)}
+                            >
+                              <AgentAvatar seed={hunterAvatarSeed(hunter.id)} hue={null} color={null} motion="idle" />
+                              <span class="avatar-hunter-name">{t(text.name)}</span>
+                            </Button>
+                          );
+                        }}
+                      </For>
+                    </fieldset>
+                    <div class="avatar-editor-divider" />
+                    <div class="avatar-editor-heading">
                       <span>{t("agentSettings.avatar.shape")}</span>
                       <div class="avatar-editor-heading-end">
                         <SlidingTabs.Root
@@ -1155,10 +1194,15 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                             type="button"
                             class={[
                               "avatar-face-choice",
-                              { "avatar-choice-selected": !avatarUrl() && avatarFace().shape === shape },
+                              {
+                                "avatar-choice-selected":
+                                  !avatarUrl() && !hunterPortrait() && avatarFace().shape === shape,
+                              },
                             ]}
                             aria-label={t("agentSettings.avatar.shapeOption", { number: index() + 1 })}
-                            aria-pressed={!avatarUrl() && avatarFace().shape === shape ? "true" : "false"}
+                            aria-pressed={
+                              !avatarUrl() && !hunterPortrait() && avatarFace().shape === shape ? "true" : "false"
+                            }
                             data-cuelume-tap="select"
                             onClick={() => void selectAvatarFace({ shape })}
                           >
@@ -1188,10 +1232,17 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                             type="button"
                             class={[
                               "avatar-face-choice",
-                              { "avatar-choice-selected": !avatarUrl() && avatarFace().expression === expression },
+                              {
+                                "avatar-choice-selected":
+                                  !avatarUrl() && !hunterPortrait() && avatarFace().expression === expression,
+                              },
                             ]}
                             aria-label={t("agentSettings.avatar.eyesOption", { number: index() + 1 })}
-                            aria-pressed={!avatarUrl() && avatarFace().expression === expression ? "true" : "false"}
+                            aria-pressed={
+                              !avatarUrl() && !hunterPortrait() && avatarFace().expression === expression
+                                ? "true"
+                                : "false"
+                            }
                             data-cuelume-tap="select"
                             onClick={() => void selectAvatarFace({ expression })}
                           >
