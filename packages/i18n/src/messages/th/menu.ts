@@ -1,0 +1,37 @@
+import { defineMessages } from "../../message";
+
+export const messages = defineMessages("menu", {
+  "menu.stopAllAgents": "หยุดเอเจนต์ทั้งหมด",
+  "menu.checkForUpdates": "ตรวจหาอัปเดต…",
+  "menu.preferences": "การตั้งค่า…",
+  "menu.actualSize": "ขนาดจริง",
+  "menu.zoomIn": "ซูมเข้า",
+  "menu.zoomOut": "ซูมออก",
+  "menu.closeDeveloperTools": "ปิดเครื่องมือนักพัฒนา",
+  "menu.copyLink": "คัดลอกลิงก์",
+  "menu.copyImage": "คัดลอกรูปภาพ",
+  "menu.quit": "ออกจาก Agents",
+  "menu.quitConfirmTitle": "ออกจาก Agents ไหม",
+  "menu.quitConfirmBody": "เอเจนต์และงานตามกำหนดจะหยุดจนกว่าคุณจะเปิด Agents อีกครั้ง",
+  "menu.quitConfirm": "ออก",
+  "menu.quitHint": "กด ⌘Q ค้างไว้ หรือกดสองครั้งเพื่อออก",
+  "menu.closeWorkingTitle": {
+    one: "ยังมีเอเจนต์ {count} ตัวที่กำลังทำงาน",
+    other: "ยังมีเอเจนต์ {count} ตัวที่กำลังทำงาน",
+  },
+  "menu.closeWorkingBody":
+    "ถ้าออกจาก Agents เอเจนต์จะหยุดทำงาน ให้เปิดทิ้งไว้ถ้าต้องการให้ทำงานจนจบ หากต้องการเห็นหน้าต่างอีกครั้ง ให้เปิด Agents",
+  "menu.closeKeepRunning": "ทำงานต่อ",
+  "menu.trayOpen": "เปิด Agents",
+  "menu.trayQuit": "ออกจาก Agents",
+  "menu.trayTooltip": "Agents",
+  "menu.hideDynamicIsland": "ซ่อน Dynamic Island",
+  "menu.undo": "เลิกทำ",
+  "menu.redo": "ทำซ้ำ",
+  "menu.cut": "ตัด",
+  "menu.copy": "คัดลอก",
+  "menu.paste": "วาง",
+  "menu.pasteAndMatchStyle": "วางและใช้สไตล์เดิม",
+  "menu.delete": "ลบ",
+  "menu.selectAll": "เลือกทั้งหมด",
+});

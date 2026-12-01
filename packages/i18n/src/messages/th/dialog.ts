@@ -1,0 +1,28 @@
+import { defineMessages } from "../../message";
+
+export const messages = defineMessages("dialog", {
+  "dialog.chooseSiteDirectory": "เลือกโฟลเดอร์ไซต์แบบสแตติก",
+  "dialog.chooseAgentFolder": "เลือกโฟลเดอร์สำหรับ {agent}",
+  "dialog.chooseChannelFolder": "เลือกโฟลเดอร์สำหรับ {channel}",
+  "dialog.chooseAgentExclusion": "เลือกโฟลเดอร์ที่ {agent} ห้ามแก้ไข",
+  "dialog.chooseSkill": "เลือกโฟลเดอร์สกิลหรือไฟล์ ZIP",
+  "dialog.filter.skillPackages": "ชุดสกิล",
+  "dialog.filter.images": "รูปภาพ",
+  "dialog.filter.supportedFiles": "ไฟล์ที่รองรับ",
+  "dialog.filter.attachment": "ไฟล์แนบ",
+  "dialog.filter.zipArchive": "ไฟล์ ZIP",
+  "dialog.filter.jsonDocument": "เอกสาร JSON",
+  "dialog.chooseAgentExport": "เลือกไฟล์ส่งออกเอเจนต์",
+  "dialog.chooseHermesFolder": "เลือกโฟลเดอร์ Hermes",
+  "dialog.filter.agentExports": "ไฟล์ส่งออกเอเจนต์",
+  "dialog.chooseVaultCsv": "เลือกไฟล์ส่งออกรหัสผ่าน",
+  "dialog.filter.csv": "ไฟล์ CSV",
+  "dialog.saveExportSkill": "บันทึกสกิลสำหรับส่งออก",
+  "dialog.saveTransfer": "บันทึกไฟล์ถ่ายโอน",
+  "dialog.chooseTransfer": "เลือกไฟล์ถ่ายโอน",
+  "dialog.filter.transfer": "ไฟล์ถ่ายโอนของ Agents",
+  "dialog.saveWorkflow": "บันทึกไฟล์เวิร์กโฟลว์",
+  "dialog.filter.workflow": "ไฟล์เวิร์กโฟลว์ของ Agents",
+  "dialog.chooseExternalLinkApp": "เลือกเบราว์เซอร์",
+  "dialog.filter.applications": "แอปพลิเคชัน",
+});
