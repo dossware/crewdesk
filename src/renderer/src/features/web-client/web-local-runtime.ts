@@ -17,7 +17,10 @@ import {
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
-import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
+import {
+  AGENT_TASKS_CAPABILITY,
+  AGENT_TASKS_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { MCP_ROUTES } from "@openbot/contracts/team-protocol/mcp-v1";
 import { PROVIDERS_V8_CAPABILITY, PROVIDERS_V8_ROUTES } from "@openbot/contracts/team-protocol/providers-v8";
 import { WORKFLOWS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-v1";
@@ -350,7 +353,12 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
     if (path === PROVIDERS_V8_ROUTES.apiKeyClear) {
       throw new Error("Clearing a saved key is not supported yet. Save a new key to replace it.");
     }
-    if (path === PROVIDERS_V8_ROUTES.runtimesStatus) {
+    if (
+      path === PROVIDERS_V8_ROUTES.runtimesStatus ||
+      path === PROVIDERS_V8_ROUTES.runtimesCheck ||
+      path === PROVIDERS_V8_ROUTES.runtimesDownload ||
+      path === PROVIDERS_V8_ROUTES.runtimesCancel
+    ) {
       return decode({
         revision: 1,
         providers: (["claude", "codex", "gemini"] as const).map((id) => ({
@@ -364,6 +372,21 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
       });
     }
     const route = pathnameOf(path);
+    if (route === AGENT_TASKS_ROUTES.list && method === "POST") {
+      const agentId = isDynamicRecord(body) && isString(body.agentId) ? body.agentId : "";
+      return decode({ agentId, tasks: [], limit: 4 });
+    }
+    if (
+      (route === AGENT_TASKS_ROUTES.read ||
+        route === AGENT_TASKS_ROUTES.start ||
+        route === AGENT_TASKS_ROUTES.send ||
+        route === AGENT_TASKS_ROUTES.stop ||
+        route === AGENT_TASKS_ROUTES.close ||
+        route === AGENT_TASKS_ROUTES.reopen) &&
+      method === "POST"
+    ) {
+      throw new Error("Agent threads are not available on this server yet.");
+    }
     const memoryMatch = /^\/v1\/agents\/([^/]+)\/memories(?:\/([^/]+))?$/u.exec(route);
     if (memoryMatch) {
       const agentId = decodeURIComponent(memoryMatch[1] ?? "");
