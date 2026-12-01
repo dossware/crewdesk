@@ -721,6 +721,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
               label={text.t("app.loading")}
               title={text.t("app.loading")}
               scene={startupLoadingScene()}
+              exit="holdThenFade"
               ready={state.loaded}
               onExited={() => {
                 setLoadingShown(false);

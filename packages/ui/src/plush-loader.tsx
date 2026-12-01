@@ -1,26 +1,28 @@
+import type { AgentLook } from "@openbot/contracts/flame-avatar";
 import { For } from "solid-js";
-import ballLilac from "./assets/plush/ball-lilac.webp";
-import ballMint from "./assets/plush/ball-mint.webp";
-import ballPink from "./assets/plush/ball-pink.webp";
-import bodyLilac from "./assets/plush/body-lilac.webp";
-import eyeLeft from "./assets/plush/eye-left.webp";
-import eyeRight from "./assets/plush/eye-right.webp";
+import { FlameAvatar } from "./features/agents/FlameAvatar";
 import { cx } from "./utils";
 
 export type PlushMascotFace = "idle" | "wide" | "wink" | "happy";
 
-const BALLS = [ballLilac, ballMint, ballPink];
+const FACE_LOOK: Record<PlushMascotFace, AgentLook> = {
+  idle: { style: "aura", color: "blue", shape: "knight" },
+  wide: { style: "blaze", color: "gold", shape: "mage" },
+  wink: { style: "wisps", color: "purple", shape: "rogue" },
+  happy: { style: "blaze", color: "red", shape: "beast" },
+};
+
+const ORB_LOOKS: readonly AgentLook[] = [
+  { style: "blaze", color: "red", shape: "beast" },
+  { style: "blaze", color: "gold", shape: "knight" },
+  { style: "wisps", color: "blue", shape: "mage" },
+];
 
 export function PlushMascot(props: { face?: PlushMascotFace; class?: string }) {
   return (
-    <span class={cx("ui-plush-mascot", props.class)} data-face={props.face ?? "idle"} aria-hidden="true">
-      <span class="ui-plush-body">
-        <img class="ui-plush-body-image" src={bodyLilac} alt="" draggable={false} />
-        <span class="ui-plush-eyes">
-          <img class="ui-plush-eye" data-side="left" src={eyeLeft} alt="" draggable={false} />
-          <img class="ui-plush-eye" data-side="right" src={eyeRight} alt="" draggable={false} />
-        </span>
-      </span>
+    <span class={cx("ui-plush-mascot", "ui-flame-mascot", props.class)} data-face={props.face ?? "idle"} aria-hidden="true">
+      <FlameAvatar look={FACE_LOOK[props.face ?? "idle"]} size="lg" />
+      <span class="ui-plush-eyes" aria-hidden="true" />
     </span>
   );
 }
@@ -33,18 +35,29 @@ export interface PlushLoaderProps {
 }
 
 export function PlushLoader(props: PlushLoaderProps) {
+  const size = () => props.size ?? 32;
   return (
     <span
-      class={cx("ui-plush-loader", props.class)}
+      class={cx("ui-plush-loader", "ui-flame-loader", props.class)}
       data-layout={props.layout ?? "row"}
-      style={{ "--ui-plush-size": `${props.size ?? 32}px` }}
+      style={{ "--ui-plush-size": `${size()}px` }}
       role="status"
       aria-label={props.label}
       aria-hidden={props.label ? undefined : "true"}
     >
-      <PlushMascot />
-      <span class="ui-plush-balls" aria-hidden="true">
-        <For each={BALLS}>{(src) => <img class="ui-plush-ball" src={src} alt="" draggable={false} />}</For>
+      <FlameAvatar
+        look={{ style: "blaze", color: "red", shape: "beast" }}
+        size={size() >= 64 ? "tile" : size() >= 40 ? "lg" : "md"}
+        class="ui-flame-loader-hero"
+      />
+      <span class="ui-plush-balls ui-flame-orbs" aria-hidden="true">
+        <For each={ORB_LOOKS}>
+          {(look) => (
+            <span class="ui-plush-ball ui-flame-orb">
+              <FlameAvatar look={look} size="sm" />
+            </span>
+          )}
+        </For>
       </span>
     </span>
   );

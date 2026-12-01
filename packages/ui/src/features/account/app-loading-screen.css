@@ -27,10 +27,27 @@
 
 .app-loading-flame-stage {
   position: relative;
-  width: min(420px, 78vw);
-  height: min(280px, 42vh);
+  width: min(520px, 88vw);
+  height: min(340px, 52vh);
   display: grid;
   place-items: center;
+}
+
+.app-loading-flame-avatar.flame-avatar-tile {
+  width: 120px;
+  height: 120px;
+}
+
+.app-loading-flame-avatar.flame-avatar-lg {
+  width: 78px;
+  height: 78px;
+}
+
+.app-loading-flame-quiet {
+  width: 120px;
+  height: 120px;
+  filter: drop-shadow(0 0 28px color-mix(in srgb, var(--openbot-flame-red-hot, #ff6a3d) 60%, transparent));
+  animation: app-loading-flame-float 2.6s ease-in-out infinite;
 }
 
 .app-loading-flame-glow {

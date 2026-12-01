@@ -1,7 +1,6 @@
 import type { AppTextKey } from "@openbot/i18n";
 import { createEffect, createSignal, For, onCleanup, onSettled, untrack } from "solid-js";
 import { documentStillFaces } from "../../document-rendering";
-import { PlushLoader } from "../../plush-loader";
 import { useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { type CrewHop, CrewPileStage } from "./CrewPileStage";
@@ -11,13 +10,13 @@ import { CrewPile, randomCrewSeed } from "./crew-pile";
 
 const STATUS_EVERY_S = 2.4;
 const QUICK_EXIT_S = 0.6;
-const EXIT_LIMIT_MS = 3000;
-const EXIT_FADE_DELAY_MS = 300;
+const EXIT_LIMIT_MS = 5000;
+const EXIT_FADE_DELAY_MS = 420;
 const MIN_RAIN_S = 2;
 const MIN_SHOWN_S = 1.5;
+const MIN_FLAME_S = 4.2;
 const EXIT_ANIMATION = "app-loading-exit";
 const ENTER_ANIMATION = "app-loading-enter";
-const THINKING_SIZE = 132;
 const ENTER_DELAY_S = 0.25;
 
 const STATUS_LINES = [
@@ -179,9 +178,19 @@ export function AppLoadingScreen(props: AppLoadingScreenProps) {
       if (!ready || untrack(phase) !== "loading" || exitWanted) return;
       clearTimeout(statusTimer);
       if (exit === "playToEnd") seat?.playToEnd();
-      const quick = exit === "fade" || exit === "holdThenFade" || (!seat?.playThrough() && age() < QUICK_EXIT_S);
+      const quick =
+        !flameScene &&
+        (exit === "fade" || exit === "holdThenFade" || (!seat?.playThrough() && age() < QUICK_EXIT_S));
       const hopOut = seat && !reducedMotion && seat.owns() && seat.alone() && !quick;
-      const holdS = hopOut ? MIN_RAIN_S - age() : exit === "holdThenFade" ? MIN_SHOWN_S - shownFor() : 0;
+      const flameHold =
+        flameScene || scene === "quiet" || scene === "thinking" ? Math.max(0, MIN_FLAME_S - age()) : 0;
+      const holdS = hopOut
+        ? MIN_RAIN_S - age()
+        : flameHold > 0
+          ? flameHold
+          : exit === "holdThenFade"
+            ? MIN_SHOWN_S - shownFor()
+            : 0;
       const holdLeft = Math.max(0, holdS) * 1000;
       exitTimer ??= setTimeout(finishExit, holdLeft + EXIT_LIMIT_MS);
       if (seat && !hopOut && !seat.alone()) seat.handOver();
@@ -218,7 +227,7 @@ export function AppLoadingScreen(props: AppLoadingScreenProps) {
       setClock(now);
       statusTimer = setTimeout(next, (STATUS_EVERY_S - (now % STATUS_EVERY_S)) * 1000 + 16);
     };
-    if (!props.ready && !pileScene) next();
+    if (!pileScene) next();
     return () => {
       clearTimeout(statusTimer);
       clearTimeout(exitTimer);
@@ -255,12 +264,10 @@ export function AppLoadingScreen(props: AppLoadingScreenProps) {
       <div class="app-loading-stage">
         {seat ? (
           <CrewPileStage pile={seat.pile} start={seat.start} hop={hop()} onHop={handleHop} />
-        ) : flameScene ? (
+        ) : flameScene || scene === "thinking" ? (
           <FlameLoadingStage seed={props.seed} />
-        ) : scene === "quiet" ? (
-          <FlameAvatar look={{ style: "blaze", color: "red", shape: "beast" }} size="tile" />
         ) : (
-          <PlushLoader layout="stack" size={THINKING_SIZE} />
+          <FlameAvatar look={{ style: "blaze", color: "red", shape: "beast" }} size="tile" class="app-loading-flame-quiet" />
         )}
         {!pileScene && (
           <p class="app-loading-status">
