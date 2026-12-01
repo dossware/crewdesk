@@ -27,6 +27,7 @@ import { source } from "./source";
 import { messages as startup } from "./startup";
 import { messages as webClient } from "./webClient";
 import { messages as window } from "./window";
+import { messages as workflow } from "./workflow";
 
 export const th = {
   ...shared,
@@ -56,4 +57,5 @@ export const th = {
   ...files,
   ...routine,
   ...agentSettings,
+  ...workflow,
 } as const satisfies PartialTranslation<AppMessages>;
