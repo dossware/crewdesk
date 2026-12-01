@@ -5,6 +5,8 @@ import { PlushLoader } from "../../plush-loader";
 import { useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { type CrewHop, CrewPileStage } from "./CrewPileStage";
+import { FlameAvatar } from "../agents/FlameAvatar";
+import { FlameLoadingStage } from "./FlameLoadingStage";
 import { CrewPile, randomCrewSeed } from "./crew-pile";
 
 const STATUS_EVERY_S = 2.4;
@@ -111,7 +113,7 @@ export interface AppLoadingScreenProps {
   ready?: boolean | undefined;
   onExited?: (() => void) | undefined;
   onMountViews?: (() => void) | undefined;
-  scene?: "pile" | "thinking" | "quiet";
+  scene?: "pile" | "flame" | "thinking" | "quiet";
   seed?: number;
   label?: string;
   title?: string;
@@ -122,8 +124,9 @@ export interface AppLoadingScreenProps {
 export function AppLoadingScreen(props: AppLoadingScreenProps) {
   const { t } = useText();
   const reducedMotion = prefersReducedMotion() || documentStillFaces();
-  const scene = untrack(() => props.scene ?? "pile");
+  const scene = untrack(() => props.scene ?? "flame");
   const pileScene = scene === "pile";
+  const flameScene = scene === "flame";
   const seat = pileScene
     ? takeSeat(
         untrack(() => props.seed),
@@ -252,6 +255,10 @@ export function AppLoadingScreen(props: AppLoadingScreenProps) {
       <div class="app-loading-stage">
         {seat ? (
           <CrewPileStage pile={seat.pile} start={seat.start} hop={hop()} onHop={handleHop} />
+        ) : flameScene ? (
+          <FlameLoadingStage seed={props.seed} />
+        ) : scene === "quiet" ? (
+          <FlameAvatar look={{ style: "blaze", color: "red", shape: "beast" }} size="tile" />
         ) : (
           <PlushLoader layout="stack" size={THINKING_SIZE} />
         )}
