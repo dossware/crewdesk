@@ -1,50 +1,46 @@
+import {
+  type AgentLook,
+  DEFAULT_FLAME_LOOK,
+  encodeFlameLook,
+  FLAME_COLORS,
+  FLAME_SHAPES,
+  FLAME_STYLES,
+  type FlameColor,
+  type FlameShape,
+  type FlameStyle,
+  isFlameColor,
+  isFlameShape,
+  isFlameStyle,
+  parseFlameLook,
+} from "@openbot/contracts/flame-avatar";
+
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 
 export const LOCAL_PROVIDERS = ["anthropic", "openai", "gemini"] as const;
 export type LocalProvider = (typeof LOCAL_PROVIDERS)[number];
 
-export const FLAME_STYLES = ["aura", "blaze", "wisps"] as const;
-export const FLAME_COLORS = ["blue", "red", "purple", "gold"] as const;
-export const FLAME_SHAPES = ["knight", "mage", "beast", "rogue"] as const;
-export type FlameStyle = (typeof FLAME_STYLES)[number];
-export type FlameColor = (typeof FLAME_COLORS)[number];
-export type FlameShape = (typeof FLAME_SHAPES)[number];
+export {
+  type AgentLook,
+  FLAME_COLORS,
+  FLAME_SHAPES,
+  FLAME_STYLES,
+  type FlameColor,
+  type FlameShape,
+  type FlameStyle,
+  isFlameColor,
+  isFlameShape,
+  isFlameStyle,
+};
+
+export const DEFAULT_AGENT_LOOK = DEFAULT_FLAME_LOOK;
+export const parseAgentLook = parseFlameLook;
+export const encodeAgentLook = encodeFlameLook;
+
 export type AgentScope = "personal" | "shared";
 export type McpTransport = "http" | "sse";
 export type TaskStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
 export const SEARCH_PROVIDERS = ["brave", "tavily", "searxng"] as const;
 export type SearchProvider = (typeof SEARCH_PROVIDERS)[number];
-
-export interface AgentLook {
-  style: FlameStyle;
-  color: FlameColor;
-  shape: FlameShape;
-}
-
-export const DEFAULT_AGENT_LOOK: AgentLook = { style: "aura", color: "blue", shape: "knight" };
-
-export function isFlameStyle(value: unknown): value is FlameStyle {
-  return typeof value === "string" && FLAME_STYLES.some((item) => item === value);
-}
-
-export function isFlameColor(value: unknown): value is FlameColor {
-  return typeof value === "string" && FLAME_COLORS.some((item) => item === value);
-}
-
-export function isFlameShape(value: unknown): value is FlameShape {
-  return typeof value === "string" && FLAME_SHAPES.some((item) => item === value);
-}
-
-export function parseAgentLook(value: unknown): AgentLook | null {
-  if (typeof value !== "string") return null;
-  const [style, color, shape] = value.split(".");
-  if (!isFlameStyle(style) || !isFlameColor(color) || !isFlameShape(shape)) return null;
-  return { style, color, shape };
-}
-
-export function encodeAgentLook(look: AgentLook): string {
-  return `${look.style}.${look.color}.${look.shape}`;
-}
 
 export type LocalAvatar = string;
 

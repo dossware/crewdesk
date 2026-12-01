@@ -1,6 +1,7 @@
 import type { PartialTranslation } from "../../message";
 import type { AppMessages } from "../en/index";
 import { messages as account } from "./account";
+import { messages as agent } from "./agent";
 import { messages as app } from "./app";
 import { messages as onboarding } from "./onboarding";
 import { messages as server } from "./server";
@@ -19,6 +20,7 @@ export const th = {
   ...app,
   ...webClient,
   ...account,
+  ...agent,
   ...onboarding,
   ...sidebar,
   ...server,

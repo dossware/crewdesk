@@ -1,3 +1,4 @@
+import { DEFAULT_FLAME_LOOK_ID, storedFlameLook } from "@openbot/contracts/flame-avatar";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { type AgentScope, canCreateScope, isAgentScope, requestedScope } from "./local-workspace-access";
 
@@ -162,19 +163,10 @@ export function resolveRosterAgent(query: string, agents: readonly RosterAgent[]
   return agents.find((item) => item.id === query.trim() || item.name.toLowerCase() === needle) ?? null;
 }
 
-export const DEFAULT_AVATAR = "aura.blue.knight";
-const FLAME_STYLES = ["aura", "blaze", "wisps"] as const;
-const FLAME_COLORS = ["blue", "red", "purple", "gold"] as const;
-const FLAME_SHAPES = ["knight", "mage", "beast", "rogue"] as const;
+export const DEFAULT_AVATAR = DEFAULT_FLAME_LOOK_ID;
 
 export function isAvatarLook(value: unknown): value is string {
-  if (!isString(value)) return false;
-  const [style, color, shape] = value.split(".");
-  return (
-    FLAME_STYLES.some((item) => item === style) &&
-    FLAME_COLORS.some((item) => item === color) &&
-    FLAME_SHAPES.some((item) => item === shape)
-  );
+  return storedFlameLook(value) !== null;
 }
 
 function objectSchema(properties: DynamicRecord, required: string[]): DynamicRecord {
@@ -383,8 +375,8 @@ export async function dispatchWorkspaceTool(call: ToolCall, ctx: WorkspaceToolCo
 async function toolCreateAgent(input: DynamicRecord, ctx: WorkspaceToolContext): Promise<ToolEffects> {
   const name = trimText(input.name, 80);
   if (!name) return emptyEffects("Enter a name for the agent.");
-  const look = input.look === undefined || input.look === "" ? DEFAULT_AVATAR : input.look;
-  if (!isAvatarLook(look)) return emptyEffects("Choose a valid look such as aura.blue.knight.");
+  const look = storedFlameLook(input.look === undefined || input.look === "" ? DEFAULT_AVATAR : input.look);
+  if (!look) return emptyEffects("Choose a valid look such as aura.blue.knight.");
   const instructions = input.instructions === undefined || input.instructions === null ? "" : input.instructions;
   if (!isString(instructions) || instructions.length > 4000) return emptyEffects("The instructions are too long.");
   const scope = requestedScope(input.scope, ctx.isAdmin);

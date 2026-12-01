@@ -1,5 +1,6 @@
 import type { ExpressionId } from "@norbert_bodziony/bloub";
 import { agentProviderDescriptor } from "@openbot/contracts/agent-providers";
+import { type AgentLook, flameAvatarSeed, lookFromAgentId, parseFlameLook } from "@openbot/contracts/flame-avatar";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AccountUsage,
@@ -16,7 +17,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import type { AppTextKey, AppTranslate } from "@openbot/i18n";
 import { Button, Field, Input, Textarea } from "@openbot/ui";
-import { createSignal, For, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import {
   AVATAR_COLOR_CHOICES,
   avatarHeadColor,
@@ -29,6 +30,7 @@ import { currentText, useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { AgentAvatar } from "./AgentAvatar";
 import { avatarColorChoiceLabel } from "./avatar-hue-label";
+import { FlameLookDialog } from "./FlameLookDialog";
 import { InstructionsLimit, instructionsTooLong } from "./InstructionsLimit";
 
 export interface FirstAgentDraft {
@@ -75,6 +77,7 @@ export interface FirstAgentSetupProps {
   onChange: (value: FirstAgentDraft) => void;
   onSubmit: (value: FirstAgentDraft) => void | Promise<void>;
   onCancel?: (() => void) | undefined;
+  flameAvatars?: boolean | undefined;
 }
 
 const FIRST_AGENT_FACES: ReadonlyArray<{ shape: SupportedAvatarSilhouetteId; expression: ExpressionId }> = [
@@ -183,6 +186,16 @@ function matchesSuggestion(draft: FirstAgentDraft, suggestion: FirstAgentSuggest
 
 export function FirstAgentSetup(props: FirstAgentSetupProps) {
   const { t, sourceText } = useText();
+  const [flamePickerOpen, setFlamePickerOpen] = createSignal(false);
+  const suggestions = createMemo(() =>
+    props.flameAvatars
+      ? props.suggestions.map((suggestion) => ({
+          ...suggestion,
+          avatarSeed: flameAvatarSeed(lookFromAgentId(suggestion.id)),
+        }))
+      : props.suggestions,
+  );
+  const flameLook = createMemo(() => parseFlameLook(props.value.avatarSeed));
   let suggestionList: HTMLUListElement | undefined;
   let activeSuggestionPointer: number | null = null;
   let suggestionDragStartX = 0;
@@ -327,7 +340,7 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
   function updateDraft(updates: Partial<FirstAgentDraft>): void {
     if (props.submitting) return;
     const next = { ...props.value, ...updates };
-    const selected = props.suggestions.find((suggestion) => suggestion.id === next.suggestionId);
+    const selected = suggestions().find((suggestion) => suggestion.id === next.suggestionId);
     props.onChange({
       ...next,
       suggestionId: selected && matchesSuggestion(next, selected, t) ? selected.id : null,
@@ -413,87 +426,127 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
             {props.mode === "additional" ? t("agent.setup.titleAdditional") : t("agent.setup.titleFirst")}
           </h2>
 
-          <div
-            class="first-agent-live-avatar"
-            data-avatar-seed={props.value.avatarSeed}
-            data-avatar-hue={props.value.avatarHue ?? "automatic"}
-          >
-            <AgentAvatar
-              seed={props.value.avatarSeed}
-              hue={props.value.avatarHue}
-              color={props.value.avatarColor ?? null}
-              motion="idle"
-              animationOffset={0.4}
-            />
-          </div>
-
-          <fieldset class="first-agent-avatar-fieldset first-agent-color-fieldset" disabled={props.submitting}>
-            <legend class="sr-only">{t("agent.setup.color")}</legend>
-            <div class="first-agent-color-options">
-              <Button
-                variant="ghost"
-                type="button"
-                size="sm"
-                class="first-agent-color-choice"
-                aria-label={t("agent.setup.colorAutomatic")}
-                aria-pressed={automaticColor() ? "true" : "false"}
-                data-cuelume-tap="select"
-                onClick={() => updateDraft({ avatarHue: null, avatarColor: null })}
+          <Show
+            when={props.flameAvatars}
+            fallback={
+              <div
+                class="first-agent-live-avatar"
+                data-avatar-seed={props.value.avatarSeed}
+                data-avatar-hue={props.value.avatarHue ?? "automatic"}
               >
-                <span
-                  class="first-agent-color-swatch"
-                  style={{ background: avatarHeadColor(props.value.avatarSeed, null) }}
+                <AgentAvatar
+                  seed={props.value.avatarSeed}
+                  hue={props.value.avatarHue}
+                  color={props.value.avatarColor ?? null}
+                  motion="idle"
+                  animationOffset={0.4}
                 />
-              </Button>
-              <For each={AVATAR_COLOR_CHOICES}>
-                {(option) => (
-                  <Button
-                    variant="ghost"
-                    type="button"
-                    size="sm"
-                    class="first-agent-color-choice"
-                    aria-label={t("agent.setup.colorOption", { color: t(avatarColorChoiceLabel(option)) })}
-                    aria-pressed={
-                      isAvatarColorChoice(option, props.value.avatarHue, props.value.avatarColor) ? "true" : "false"
-                    }
-                    data-cuelume-tap="select"
-                    onClick={() => updateDraft({ avatarHue: option.hue, avatarColor: option.color })}
-                  >
-                    <span class="first-agent-color-swatch" style={{ background: option.swatch }} />
-                  </Button>
-                )}
-              </For>
-            </div>
-          </fieldset>
+              </div>
+            }
+          >
+            <Button
+              type="button"
+              variant="ghost"
+              class="first-agent-live-avatar first-agent-flame-trigger"
+              data-avatar-seed={props.value.avatarSeed}
+              aria-label={t("agent.flame.choose")}
+              disabled={props.submitting}
+              onClick={() => setFlamePickerOpen(true)}
+            >
+              <AgentAvatar seed={props.value.avatarSeed} motion="idle" animationOffset={0.4} />
+            </Button>
+          </Show>
 
-          <fieldset class="first-agent-avatar-fieldset first-agent-face-fieldset" disabled={props.submitting}>
-            <legend class="sr-only">{t("agent.setup.face")}</legend>
-            <div class="first-agent-face-options">
-              <For each={FIRST_AGENT_AVATAR_SEEDS}>
-                {(seed, index) => (
-                  <Button
-                    variant="ghost"
-                    type="button"
-                    size="sm"
-                    class="first-agent-face-choice"
-                    aria-label={t("agent.setup.faceOption", { number: index() + 1 })}
-                    aria-pressed={props.value.avatarSeed === seed ? "true" : "false"}
-                    data-cuelume-tap="select"
-                    onClick={() => updateDraft({ avatarSeed: seed })}
-                  >
-                    <AgentAvatar
-                      seed={seed}
-                      hue={props.value.avatarHue}
-                      color={props.value.avatarColor ?? null}
-                      motion="idle"
-                      animationOffset={index() * 0.16}
-                      eyeScale={FACE_CHOICE_EYE_SCALE}
-                    />
-                  </Button>
-                )}
-              </For>
+          <Show when={!props.flameAvatars}>
+            <fieldset class="first-agent-avatar-fieldset first-agent-color-fieldset" disabled={props.submitting}>
+              <legend class="sr-only">{t("agent.setup.color")}</legend>
+              <div class="first-agent-color-options">
+                <Button
+                  variant="ghost"
+                  type="button"
+                  size="sm"
+                  class="first-agent-color-choice"
+                  aria-label={t("agent.setup.colorAutomatic")}
+                  aria-pressed={automaticColor() ? "true" : "false"}
+                  data-cuelume-tap="select"
+                  onClick={() => updateDraft({ avatarHue: null, avatarColor: null })}
+                >
+                  <span
+                    class="first-agent-color-swatch"
+                    style={{ background: avatarHeadColor(props.value.avatarSeed, null) }}
+                  />
+                </Button>
+                <For each={AVATAR_COLOR_CHOICES}>
+                  {(option) => (
+                    <Button
+                      variant="ghost"
+                      type="button"
+                      size="sm"
+                      class="first-agent-color-choice"
+                      aria-label={t("agent.setup.colorOption", { color: t(avatarColorChoiceLabel(option)) })}
+                      aria-pressed={
+                        isAvatarColorChoice(option, props.value.avatarHue, props.value.avatarColor) ? "true" : "false"
+                      }
+                      data-cuelume-tap="select"
+                      onClick={() => updateDraft({ avatarHue: option.hue, avatarColor: option.color })}
+                    >
+                      <span class="first-agent-color-swatch" style={{ background: option.swatch }} />
+                    </Button>
+                  )}
+                </For>
+              </div>
+            </fieldset>
+
+            <fieldset class="first-agent-avatar-fieldset first-agent-face-fieldset" disabled={props.submitting}>
+              <legend class="sr-only">{t("agent.setup.face")}</legend>
+              <div class="first-agent-face-options">
+                <For each={FIRST_AGENT_AVATAR_SEEDS}>
+                  {(seed, index) => (
+                    <Button
+                      variant="ghost"
+                      type="button"
+                      size="sm"
+                      class="first-agent-face-choice"
+                      aria-label={t("agent.setup.faceOption", { number: index() + 1 })}
+                      aria-pressed={props.value.avatarSeed === seed ? "true" : "false"}
+                      data-cuelume-tap="select"
+                      onClick={() => updateDraft({ avatarSeed: seed })}
+                    >
+                      <AgentAvatar
+                        seed={seed}
+                        hue={props.value.avatarHue}
+                        color={props.value.avatarColor ?? null}
+                        motion="idle"
+                        animationOffset={index() * 0.16}
+                        eyeScale={FACE_CHOICE_EYE_SCALE}
+                      />
+                    </Button>
+                  )}
+                </For>
+              </div>
+            </fieldset>
+          </Show>
+          <Show when={props.flameAvatars}>
+            <div class="first-agent-flame-actions">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={props.submitting}
+                onClick={() => setFlamePickerOpen(true)}
+              >
+                {t("agent.flame.choose")}
+              </Button>
             </div>
-          </fieldset>
+            <FlameLookDialog
+              open={flamePickerOpen()}
+              look={flameLook() ?? lookFromAgentId(props.value.avatarSeed || "new-agent")}
+              onOpenChange={setFlamePickerOpen}
+              onChange={(look: AgentLook) =>
+                updateDraft({ avatarSeed: flameAvatarSeed(look), avatarHue: null, avatarColor: null })
+              }
+            />
+          </Show>
 
           <div class="first-agent-fields">
             <Field label={t("agent.setup.name")} required>
@@ -586,7 +639,7 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
               onPointerUp={finishSuggestionDrag}
               onPointerCancel={finishSuggestionDrag}
             >
-              <For each={props.suggestions}>
+              <For each={suggestions()}>
                 {(suggestion) => (
                   <li class="first-agent-suggestion-item">
                     <Button

@@ -83,6 +83,8 @@
     "./features/agent-dock/AgentDockChat": "./src/features/agent-dock/AgentDockChat.tsx",
     "./features/agent-dock/agent-dock.css": "./src/features/agent-dock/agent-dock.css",
     "./features/agents/AgentAvatar": "./src/features/agents/AgentAvatar.tsx",
+    "./features/agents/FlameAvatar": "./src/features/agents/FlameAvatar.tsx",
+    "./features/agents/FlameLookDialog": "./src/features/agents/FlameLookDialog.tsx",
     "./features/agents/AgentPicker": "./src/features/agents/AgentPicker.tsx",
     "./features/agents/AgentSearchSelect": "./src/features/agents/AgentSearchSelect.tsx",
     "./features/agents/AgentDeleteUndoToast": "./src/features/agents/AgentDeleteUndoToast.tsx",

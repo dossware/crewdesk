@@ -1,4 +1,5 @@
 import { env, waitUntil } from "cloudflare:workers";
+import { storedFlameLook } from "@openbot/contracts/flame-avatar";
 import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { Effect, Result } from "effect";
 import { readJsonObject } from "./json-body";
@@ -65,7 +66,6 @@ import {
   DEFAULT_AVATAR,
   dispatchWorkspaceTool,
   emptyEffects,
-  isAvatarLook,
   mergeEffects,
   type PublicAgent,
   type PublicFile,
@@ -1363,7 +1363,7 @@ export const handleLocalWorkspace: (
   if (path === "v1/local/agents" && request.method === "POST") {
     const body = yield* readJsonObject(request);
     const name = trimName(body.name);
-    const avatar = isAvatarLook(body.avatar) ? body.avatar : DEFAULT_AVATAR;
+    const avatar = storedFlameLook(body.avatar) ?? DEFAULT_AVATAR;
     const instructions = trimInstructions(body.instructions);
     const title = body.title === undefined ? "" : trimTitle(body.title);
     if (!name) return failure(400, "invalid_name", "Enter a name for the agent.");
@@ -1390,11 +1390,11 @@ export const handleLocalWorkspace: (
       }
       const body = yield* readJsonObject(request);
       const name = body.name === undefined ? agent.name : trimName(body.name);
-      const avatar = body.avatar === undefined ? agent.avatar : body.avatar;
+      const avatar = body.avatar === undefined ? agent.avatar : storedFlameLook(body.avatar);
       const instructions = body.instructions === undefined ? agent.instructions : trimInstructions(body.instructions);
       const title = body.title === undefined ? (agent.title ?? "") : trimTitle(body.title);
       if (!name) return failure(400, "invalid_name", "Enter a name for the agent.");
-      if (!isAvatarLook(avatar)) return failure(400, "invalid_avatar", "Choose a valid avatar.");
+      if (avatar === null) return failure(400, "invalid_avatar", "Choose a valid avatar.");
       if (instructions === null) return failure(400, "invalid_instructions", "The instructions are too long.");
       if (title === null) return failure(400, "invalid_title", "The role is too long.");
       let scope = agent.scope;

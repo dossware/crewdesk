@@ -1,3 +1,4 @@
+import { encodeFlameLook, flameAvatarSeed, lookFromAgentId, parseFlameLook } from "@openbot/contracts/flame-avatar";
 import type {
   AgentProviderRef,
   AgentStatus,
@@ -6,7 +7,6 @@ import type {
   ConversationMessage,
   ConversationPage,
   ConversationReadState,
-  CreateAgentInput,
   QueueSnapshot,
 } from "@openbot/contracts/ipc";
 import {
@@ -101,23 +101,14 @@ function seedFrom(agent: LocalAgent): {
   avatarSeed: string;
   avatarHue: 0 | 30 | 55 | 100 | 150 | 185 | 215 | 245 | 280 | 320 | null;
 } {
-  if (agent.avatar.startsWith("s/")) {
-    const parts = agent.avatar.split("/");
-    const seed = parts[1] ?? "agent";
-    const hue = Number(parts[2]);
-    const hues = [0, 30, 55, 100, 150, 185, 215, 245, 280, 320] as const;
-    return {
-      avatarSeed: seed,
-      avatarHue: hues.find((item) => item === hue) ?? null,
-    };
-  }
-  const hues = [0, 30, 55, 100, 150, 185, 215, 245, 280, 320] as const;
-  const index = agent.id.split("").reduce((sum, char) => sum + char.charCodeAt(0), 0) % hues.length;
-  return { avatarSeed: `agent-${agent.id.slice(0, 8).toLowerCase()}`, avatarHue: hues[index] ?? 215 };
+  const look = parseFlameLook(agent.avatar) ?? lookFromAgentId(agent.id);
+  return { avatarSeed: flameAvatarSeed(look), avatarHue: null };
 }
 
-function encodeAvatar(input: CreateAgentInput): string {
-  return `s/${input.avatarSeed}/${input.avatarHue ?? ""}/${input.avatarColor ?? ""}`;
+function encodeAvatar(input: { avatarSeed?: string | undefined }): string {
+  const seed = input.avatarSeed ?? "agent";
+  const look = parseFlameLook(seed) ?? lookFromAgentId(seed);
+  return encodeFlameLook(look);
 }
 
 function toSummary(
@@ -578,9 +569,7 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
         ...(input.name ? { name: input.name } : {}),
         ...(input.title !== undefined ? { title: input.title } : {}),
         ...(input.description !== undefined ? { instructions: input.description } : {}),
-        ...(input.avatarSeed
-          ? { avatar: `s/${input.avatarSeed}/${input.avatarHue ?? ""}/${input.avatarColor ?? ""}` }
-          : {}),
+        ...(input.avatarSeed ? { avatar: encodeAvatar(input) } : {}),
       });
     },
     async deleteAgent(agentId) {

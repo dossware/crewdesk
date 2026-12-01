@@ -2,6 +2,7 @@ import { isKnownAgentProvider } from "@openbot/contracts/agent-providers";
 import type { AppAppearance } from "@openbot/contracts/app-appearance";
 import type { AppLanguage } from "@openbot/contracts/app-language";
 import type { CreditMediaGenerationKind } from "@openbot/contracts/credit-media";
+import { flameAvatarSeed, randomFlameLook } from "@openbot/contracts/flame-avatar";
 import { HOSTED_SERVER_CONTACT_URL } from "@openbot/contracts/hosted-servers";
 import {
   type AddedAgent,
@@ -444,7 +445,10 @@ const QUEUE_EDIT_ACCOUNT_KEY = "openbot.web.queue-edit-account";
 const SEARCH_ROUTINE_REQUESTS = 4;
 const SIDEBAR_WAIT_MS = 5000;
 
-function newAgentAvatar(): Pick<FirstAgentDraft, "avatarSeed" | "avatarHue" | "avatarColor"> {
+function newAgentAvatar(flame = false): Pick<FirstAgentDraft, "avatarSeed" | "avatarHue" | "avatarColor"> {
+  if (flame) {
+    return { avatarSeed: flameAvatarSeed(randomFlameLook()), avatarHue: null, avatarColor: null };
+  }
   const { avatarSeed, avatarHue } = createFirstAgentDraft();
   return { avatarSeed, avatarHue, avatarColor: null };
 }
@@ -644,7 +648,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     onJoin: () => setJoinOpen(true),
   });
   const [creating, setCreating] = createSignal(false);
-  const [agentAvatar, setAgentAvatar] = createSignal(newAgentAvatar());
+  const [agentAvatar, setAgentAvatar] = createSignal(newAgentAvatar(props.selfHosted === true));
   const [mobilePane, setMobilePane] = createSignal<WebMobilePane>("conversation");
   const [settingsRequest, setSettingsRequest] = createSignal<AgentSettingsRequest | null>(null);
   const account = createMemo(() => ({
@@ -4098,6 +4102,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               </Show>
               <Show when={!tasksOpen() && agentFormOpen() && !serverOnboarding()}>
                 <WebAgentSettings
+                  flameAvatars={selfHosted}
                   runtime={workspace.runtime}
                   capabilities={workspace.state.capabilities}
                   first={firstAgent()}
@@ -4115,7 +4120,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   onClose={() => setCreating(false)}
                   onSaved={async (agentId) => {
                     await workspace.refresh();
-                    setAgentAvatar(newAgentAvatar());
+                    setAgentAvatar(newAgentAvatar(selfHosted));
                     await select(agentId);
                   }}
                 />

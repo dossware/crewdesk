@@ -28,6 +28,7 @@ export function WebAgentSettings(props: {
   onDraftChange?: (draft: FirstAgentDraft) => void;
   onClose: () => void;
   onSaved: (agentId: string) => Promise<void>;
+  flameAvatars?: boolean | undefined;
 }) {
   const { t } = useText();
   const [state, setState] = createStore<{
@@ -168,6 +169,7 @@ export function WebAgentSettings(props: {
     <FirstAgentSetup
       value={state.draft}
       suggestions={FIRST_AGENT_SUGGESTIONS}
+      flameAvatars={props.flameAvatars}
       mode={props.first ? "first" : "additional"}
       submitting={state.busy}
       error={state.error}

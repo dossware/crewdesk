@@ -32,6 +32,7 @@
     "./event-filter-value": "./src/event-filter-value.ts",
     "./company-sign-in": "./src/company-sign-in.ts",
     "./first-touch": "./src/first-touch.ts",
+    "./flame-avatar": "./src/flame-avatar.ts",
     "./promotion-code": "./src/promotion-code.ts",
     "./referral": "./src/referral.ts",
     "./chat-math": "./src/chat-math.ts",
