@@ -1,4 +1,4 @@
-import { AppLogo } from "@openbot/brand";
+import { AppLogo, BRAND_PRODUCT_NAME } from "@openbot/brand";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AppVariant, CentralAuthIssue, CentralAuthState } from "@openbot/contracts/ipc";
 import { referralCodeFromInput } from "@openbot/contracts/referral";
@@ -49,7 +49,7 @@ const UNCERTAIN_EMAIL_DELIVERY_ISSUES = new Set([
   "email_delivery_unknown",
 ]);
 
-const PRODUCT_NAME = "Agents";
+const PRODUCT_NAME = BRAND_PRODUCT_NAME;
 const EMAIL_PLACEHOLDER = "you@example.com";
 const EMAIL_MARKER = "\u0000";
 
@@ -430,8 +430,14 @@ export function AccountLogin(props: AccountLoginProps) {
     <main class="account-login-screen" ref={screen}>
       <div class="account-login-shell">
         <header class="account-login-brand-lockup">
-          <AppLogo variant={props.variant} animation="blink" interactive class="account-login-logo" />
-          <span class="account-login-wordmark">{PRODUCT_NAME}</span>
+          <AppLogo
+            variant={props.variant}
+            animation="blink"
+            interactive
+            lockup
+            class="account-login-logo"
+          />
+          <span class="sr-only">{PRODUCT_NAME}</span>
         </header>
 
         <section

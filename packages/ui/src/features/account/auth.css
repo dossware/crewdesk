@@ -30,16 +30,17 @@
 
 .account-login-brand-lockup {
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
   align-self: center;
-  gap: 24px;
-  margin-bottom: 42px;
+  gap: 0;
+  margin-bottom: 36px;
 }
 
 .account-login-logo {
   display: block;
-  width: 80px;
-  height: 80px;
+  width: 168px;
+  height: 168px;
 }
 
 .account-login-wordmark {
