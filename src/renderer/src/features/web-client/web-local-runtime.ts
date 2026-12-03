@@ -17,10 +17,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
-import {
-  AGENT_TASKS_CAPABILITY,
-  AGENT_TASKS_ROUTES,
-} from "@openbot/contracts/team-protocol/agent-tasks-v1";
+import { AGENT_TASKS_CAPABILITY, AGENT_TASKS_ROUTES } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { MCP_ROUTES } from "@openbot/contracts/team-protocol/mcp-v1";
 import { PROVIDERS_V8_CAPABILITY, PROVIDERS_V8_ROUTES } from "@openbot/contracts/team-protocol/providers-v8";
 import { WORKFLOWS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-v1";
@@ -58,7 +55,12 @@ const LOCAL_HOST: RemoteTeamHost = {
 const PROVIDER_TO_LOCAL: Record<string, LocalProvider> = {
   claude: "anthropic",
   codex: "openai",
+  // OpenCode rail is the OpenAI-compatible / local-model slot — map it to Ollama.
+  opencode: "ollama",
+  ollama: "ollama",
   gemini: "gemini",
+  // Contracts register Gemini as the "antigravity" provider (displayName "Gemini").
+  antigravity: "gemini",
   anthropic: "anthropic",
   openai: "openai",
 };
@@ -66,17 +68,21 @@ const PROVIDER_TO_LOCAL: Record<string, LocalProvider> = {
 const LOCAL_TO_CLIENT: Record<LocalProvider, string> = {
   anthropic: "claude",
   openai: "codex",
-  gemini: "gemini",
+  gemini: "antigravity",
+  ollama: "opencode",
 };
 
 function asProvider(id: string): AgentProviderRef {
-  return isAgentProviderRef(id) ? id : "claude";
+  return isAgentProviderRef(id) ? id : "opencode";
 }
+
+const DEFAULT_OLLAMA_MODEL = "qwen3.8:latest";
+const DEFAULT_CLAUDE_MODEL = "claude-sonnet-5-5";
 
 const MODEL_OPTIONS: ClientAgentModelOption[] = [
   {
     provider: "claude",
-    id: "claude-sonnet-5-5",
+    id: DEFAULT_CLAUDE_MODEL,
     name: "Claude Sonnet 5.5",
     description: "Anthropic",
     defaultReasoningEffort: "none",
@@ -99,38 +105,63 @@ const MODEL_OPTIONS: ClientAgentModelOption[] = [
     supportedReasoningEfforts: ["none", "low", "medium", "high"],
   },
   {
-    provider: "codex",
-    id: "gpt-4.1",
-    name: "GPT-4.1",
-    description: "OpenAI",
-    defaultReasoningEffort: "none",
-    supportedReasoningEfforts: ["none", "low", "medium", "high"],
-  },
-  {
-    provider: "codex",
-    id: "gpt-4.1-mini",
-    name: "GPT-4.1 mini",
-    description: "OpenAI",
-    defaultReasoningEffort: "none",
-    supportedReasoningEfforts: ["none", "low", "medium", "high"],
-  },
-  {
-    provider: asProvider("gemini"),
-    id: "gemini-2.0-flash",
-    name: "Gemini 2.0 Flash",
-    description: "Google",
+    provider: "opencode",
+    id: DEFAULT_OLLAMA_MODEL,
+    name: "Qwen3.8",
+    description: "Ollama · dossware",
     defaultReasoningEffort: "none",
     supportedReasoningEfforts: ["none"],
   },
   {
-    provider: asProvider("gemini"),
-    id: "gemini-2.5-pro",
-    name: "Gemini 2.5 Pro",
-    description: "Google",
+    provider: "opencode",
+    id: "scb10x/typhoon-ocr1.5-3b:latest",
+    name: "Typhoon OCR 1.5",
+    description: "Ollama OCR · Thai",
     defaultReasoningEffort: "none",
-    supportedReasoningEfforts: ["none", "low", "medium", "high"],
+    supportedReasoningEfforts: ["none"],
+  },
+  {
+    provider: "opencode",
+    id: "glm-ocr:latest",
+    name: "GLM OCR",
+    description: "Ollama OCR",
+    defaultReasoningEffort: "none",
+    supportedReasoningEfforts: ["none"],
+  },
+  {
+    provider: "antigravity",
+    id: "gemini-3-flash-preview",
+    name: "Gemini 3 Flash",
+    description: "Google Gemini · Vertex",
+    defaultReasoningEffort: "none",
+    supportedReasoningEfforts: ["none"],
+  },
+  {
+    provider: "antigravity",
+    id: "gemini-3.1-pro-preview",
+    name: "Gemini 3.1 Pro",
+    description: "Google Gemini · Vertex",
+    defaultReasoningEffort: "none",
+    supportedReasoningEfforts: ["none"],
   },
 ];
+
+function resolveCatalogModel(
+  model: string | null | undefined,
+  provider?: string | null,
+): { provider: AgentProviderRef; model: string } {
+  const raw = typeof model === "string" ? model.trim() : "";
+  // Retired Hermes tag → plain Qwen on the Ollama rail.
+  if (/hermes/i.test(raw)) {
+    return { provider: "opencode", model: DEFAULT_OLLAMA_MODEL };
+  }
+  const byId = raw ? MODEL_OPTIONS.find((item) => item.id === raw) : undefined;
+  if (byId) return { provider: asProvider(byId.provider), model: byId.id };
+  const rail = provider ? asProvider(provider) : "opencode";
+  const byRail = MODEL_OPTIONS.find((item) => item.provider === rail);
+  if (byRail) return { provider: asProvider(byRail.provider), model: byRail.id };
+  return { provider: "opencode", model: DEFAULT_OLLAMA_MODEL };
+}
 
 function seedFrom(agent: LocalAgent): {
   avatarSeed: string;
@@ -197,24 +228,35 @@ async function buildStatus(api: ReturnType<typeof createLocalWorkspaceApi>): Pro
     anthropic: settings.keyPresent && settings.provider === "anthropic",
     openai: settings.keyPresent && settings.provider === "openai",
     gemini: settings.keyPresent && settings.provider === "gemini",
+    ollama: settings.keyPresent && settings.provider === "ollama",
   };
-  const chatReady = settings.keyPresent || keys.anthropic || keys.openai || keys.gemini;
+  const chatReady = settings.keyPresent || keys.anthropic || keys.openai || keys.gemini || keys.ollama;
   const active = settings.provider ? LOCAL_TO_CLIENT[settings.provider] : null;
-  const providerIds = ["claude", "codex", "gemini"] as const;
+  // Claude + Ollama (opencode rail) + Gemini (Vertex via the VM bridge, no key needed). Hermes retired.
+  const providerIds = ["claude", "opencode", "antigravity"] as const;
   return {
     phase: "ready",
     cliVersion: null,
     auth: { kind: "unknown" },
     providers: providerIds.map((id) => {
       const local = PROVIDER_TO_LOCAL[id];
-      const hasKey = Boolean(local && keys[local]);
+      // Gemini runs on Vertex through the VM bridge, so it is always ready.
+      const hasKey = id === "antigravity" || Boolean(local && keys[local]);
       return {
         id: asProvider(id),
-        // Keep every local provider selectable so Gemini/Codex stay visible next to Claude.
         state: "available" as const,
         version: null,
-        message: hasKey ? null : "Add an API key in Settings to use this provider.",
+        message: hasKey
+          ? id === "opencode"
+            ? "Ollama ready."
+            : id === "antigravity"
+              ? "Gemini on Vertex ready."
+              : null
+          : id === "opencode"
+            ? "Connect Ollama in Settings (pick Ollama, leave the key blank)."
+            : "Add an API key in Settings to use this provider.",
         apiKeyInUse: Boolean(active === id && hasKey),
+        ...(id === "opencode" ? { displayName: "Ollama" } : {}),
       };
     }),
     capabilities: {
@@ -239,7 +281,6 @@ function pathnameOf(path: string): string {
   }
 }
 
-
 function clockTime(hour: number, minute: number): string {
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
@@ -254,19 +295,22 @@ function isoFromMs(value: number): string {
   return new Date(value).toISOString();
 }
 
-function scheduleToRoutine(item: {
-  id: string;
-  name: string;
-  prompt: string;
-  hour: number;
-  minute: number;
-  timezone: string;
-  paused: boolean;
-  agentId: string | null;
-  nextRunAt: number;
-  createdAt: number;
-  updatedAt: number;
-}, agentId: string) {
+function scheduleToRoutine(
+  item: {
+    id: string;
+    name: string;
+    prompt: string;
+    hour: number;
+    minute: number;
+    timezone: string;
+    paused: boolean;
+    agentId: string | null;
+    nextRunAt: number;
+    createdAt: number;
+    updatedAt: number;
+  },
+  agentId: string,
+) {
   const createdAt = isoFromMs(item.createdAt);
   const updatedAt = isoFromMs(item.updatedAt);
   return {
@@ -338,7 +382,9 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
       const settings = await api.getSettings();
       const provider = isDynamicRecord(body) && isString(body.provider) ? body.provider : "";
       const local = PROVIDER_TO_LOCAL[provider];
-      const saved = Boolean(local && (settings.providerKeys?.[local] || (settings.keyPresent && settings.provider === local)));
+      const saved = Boolean(
+        local && (settings.providerKeys?.[local] || (settings.keyPresent && settings.provider === local)),
+      );
       const status = saved ? "saved" : "missing";
       return decode({ status });
     }
@@ -347,8 +393,12 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
         throw new Error("Enter a provider API key.");
       }
       const local = PROVIDER_TO_LOCAL[body.provider];
-      if (!local) throw new Error("Choose Anthropic, Gemini or OpenAI.");
-      await api.saveSettings({ provider: local, apiKey: body.key });
+      if (!local) throw new Error("Choose Anthropic, Gemini, OpenAI or Ollama.");
+      await api.saveSettings({
+        provider: local,
+        apiKey: local === "ollama" ? body.key.trim() || "ollama-local" : body.key,
+        ...(local === "ollama" || body.provider === "opencode" ? { model: DEFAULT_OLLAMA_MODEL } : {}),
+      });
       return decode({});
     }
     if (path === PROVIDERS_V8_ROUTES.apiKeyClear) {
@@ -362,7 +412,7 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
     ) {
       return decode({
         revision: 1,
-        providers: (["claude", "codex", "gemini"] as const).map((id) => ({
+        providers: (["claude", "codex", "antigravity", "opencode"] as const).map((id) => ({
           id: asProvider(id),
           phase: "ready",
           progress: null,
@@ -475,8 +525,7 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
           hour = parsed.hour;
           minute = parsed.minute;
         }
-        const paused =
-          isDynamicRecord(body) && typeof body.active === "boolean" ? !body.active : existing.paused;
+        const paused = isDynamicRecord(body) && typeof body.active === "boolean" ? !body.active : existing.paused;
         await api.deleteSchedule(routineId);
         const created = await api.createSchedule({
           name,
@@ -486,9 +535,7 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
           timezone,
           agentId,
         });
-        const fresh = paused
-          ? (await api.setSchedulePaused(created.schedule.id, true)).schedule
-          : created.schedule;
+        const fresh = paused ? (await api.setSchedulePaused(created.schedule.id, true)).schedule : created.schedule;
         return decode(scheduleToRoutine(fresh, agentId));
       }
       if (routineId && method === "DELETE" && !action) {
@@ -513,12 +560,16 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
         throw new Error("Enter a name and URL for the connector.");
       }
       if (isString(config.transport) && config.transport === "stdio") {
-        throw new Error("This server only supports HTTP MCP connectors.");
+        throw new Error("This server only supports HTTP or SSE MCP connectors.");
       }
+      const transport =
+        isString(config.transport) && (config.transport === "sse" || config.transport === "http")
+          ? config.transport
+          : "http";
       const auth = mcpAuthFrom({
         id: isString(config.id) ? config.id : "",
         name: config.name,
-        transport: "http",
+        transport,
         enabled: true,
         command: "",
         args: [],
@@ -534,20 +585,31 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
             )
           : [],
       });
+      // Bind every visible agent so MCP tools actually enter the chat tool loop.
+      const agentIds = (await api.listAgents()).agents.map((item) => item.id);
       const existing =
         isString(config.id) && config.id
           ? (await api.listMcpServers()).servers.find((item) => item.id === config.id)
           : undefined;
+      let serverId = existing?.id;
       if (existing) {
         await api.updateMcpServer(existing.id, {
           name: config.name,
           url: config.url,
-          transport: existing.transport,
+          transport: existing.transport === "sse" ? "sse" : transport,
           ...auth,
         });
       } else {
-        await api.createMcpServer({ name: config.name, url: config.url, transport: "http", ...auth });
+        const created = await api.createMcpServer({
+          name: config.name,
+          url: config.url,
+          transport,
+          ...auth,
+          agentIds,
+        });
+        serverId = created.server.id;
       }
+      if (serverId) await api.setMcpAgents(serverId, agentIds);
       return decode(await listMcpConfigs(api));
     }
     if (route === MCP_ROUTES.remove && method === "POST") {
@@ -563,9 +625,16 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
       const config = isDynamicRecord(body) ? body.config : undefined;
       const id = isDynamicRecord(config) && isString(config.id) ? config.id : "";
       const listed = await api.listMcpServers();
-      const server = listed.servers.find((item) => item.id === id);
-      if (server) return decode(mcpTestResult(server));
-      throw new Error("Save the connector first, then test it.");
+      let server = listed.servers.find((item) => item.id === id);
+      if (!server) throw new Error("Save the connector first, then test it.");
+      // Repair older connectors that were saved without agent access.
+      if (server.agentIds.length === 0) {
+        const agentIds = (await api.listAgents()).agents.map((item) => item.id);
+        if (agentIds.length > 0) {
+          server = (await api.setMcpAgents(server.id, agentIds)).server;
+        }
+      }
+      return decode(mcpTestResult(server));
     }
     if (route.startsWith("/v1/workflows/")) {
       const action = route.slice("/v1/workflows/".length);
@@ -635,6 +704,35 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
     async connect() {
       connected = true;
       events.connection({ hostId: LOCAL_HOST_ID, state: "online", message: null });
+      // Seed Ollama only when nothing is configured yet — don't wipe Claude picks.
+      // Also repair MCP connectors that were saved without agent bindings.
+      void api
+        .getSettings()
+        .then(async (settings) => {
+          const hasProvider =
+            Boolean(settings.provider) &&
+            (settings.keyPresent ||
+              Boolean(settings.providerKeys?.anthropic) ||
+              Boolean(settings.providerKeys?.openai) ||
+              Boolean(settings.providerKeys?.gemini) ||
+              Boolean(settings.providerKeys?.ollama));
+          if (!hasProvider) {
+            await api.saveSettings({
+              provider: "ollama",
+              apiKey: "ollama-local",
+              model: DEFAULT_OLLAMA_MODEL,
+            });
+          }
+          const [{ servers }, { agents }] = await Promise.all([api.listMcpServers(), api.listAgents()]);
+          const agentIds = agents.map((item) => item.id);
+          if (agentIds.length === 0) return;
+          await Promise.all(
+            servers
+              .filter((server) => server.agentIds.length === 0)
+              .map((server) => api.setMcpAgents(server.id, agentIds).catch(() => undefined)),
+          );
+        })
+        .catch(() => undefined);
       return [
         "conversation-pagination",
         "agent-create-model",
@@ -656,19 +754,16 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
         api.listConversations(),
         api.getSettings(),
       ]);
-      const provider = asProvider(settings.provider ? LOCAL_TO_CLIENT[settings.provider] : "claude");
-      const model =
-        (settings.model &&
-          MODEL_OPTIONS.find((item) => item.id === settings.model && item.provider === provider)?.id) ||
-        MODEL_OPTIONS.find((item) => item.provider === provider)?.id ||
-        MODEL_OPTIONS[0]?.id ||
-        "claude-sonnet-5-5";
+      const resolved = resolveCatalogModel(
+        settings.model,
+        settings.provider ? LOCAL_TO_CLIENT[settings.provider] : "opencode",
+      );
       return agents.agents.map((agent) =>
         toSummary(
           agent,
           conversationsList.conversations.find((item) => item.agentId === agent.id && !item.groupId),
-          provider,
-          model,
+          resolved.provider,
+          resolved.model,
         ),
       );
     },
@@ -763,18 +858,34 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
         avatar: encodeAvatar(input),
         instructions: input.description,
       });
+      const resolved = resolveCatalogModel(
+        input.model ? String(input.model) : undefined,
+        input.provider ? String(input.provider) : undefined,
+      );
+      const local = PROVIDER_TO_LOCAL[resolved.provider] ?? "ollama";
+      if (local === "ollama") {
+        await api.saveSettings({
+          provider: "ollama",
+          apiKey: "ollama-local",
+          model: resolved.model,
+        });
+      } else {
+        const settings = await api.getSettings();
+        const hasKey = settings.providerKeys?.[local] || (settings.keyPresent && settings.provider === local);
+        if (!hasKey) {
+          throw new Error(
+            local === "anthropic"
+              ? "Add an Anthropic API key in Settings first."
+              : "Add an API key in Settings before choosing a model.",
+          );
+        }
+        await api.saveSettings({ provider: local, model: resolved.model });
+      }
       if (input.initialMessage.trim()) {
         const conversationId = await conversationIdFor(created.agent.id);
         await api.sendMessage(conversationId, input.initialMessage).catch(() => undefined);
       }
-      const settings = await api.getSettings();
-      const provider = asProvider(settings.provider ? LOCAL_TO_CLIENT[settings.provider] : "claude");
-      const model =
-        (settings.model &&
-          MODEL_OPTIONS.find((item) => item.id === settings.model && item.provider === provider)?.id) ||
-        MODEL_OPTIONS.find((item) => item.provider === provider)?.id ||
-        "claude-sonnet-5-5";
-      return toSummary(created.agent, undefined, provider, model);
+      return toSummary(created.agent, undefined, resolved.provider, resolved.model);
     },
     async duplicateAgent(agentId) {
       const { agents } = await api.listAgents();
@@ -787,7 +898,7 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
         title: source.title,
       });
       return {
-        agent: toSummary(created.agent, undefined, "claude", "claude-sonnet-5-5"),
+        agent: toSummary(created.agent, undefined, "opencode", DEFAULT_OLLAMA_MODEL),
         layout: { revision: 0, sections: [], order: ["people", "unassigned"], agentAssignments: {}, agentOrder: [] },
       };
     },
@@ -799,25 +910,46 @@ export const createLocalWebRuntime: WebRuntimeFactory = (_accountId, events, acc
         ...(input.avatarSeed ? { avatar: encodeAvatar(input) } : {}),
       });
       if (input.provider || input.model) {
+        const modelId = input.model ? String(input.model) : "";
         const providerId = input.provider ? String(input.provider) : "";
-        const local = providerId ? PROVIDER_TO_LOCAL[providerId] : undefined;
-        const settings = await api.getSettings();
-        const nextLocal = local ?? settings.provider;
+        // Prefer catalog inference so Ollama (opencode) picks don't collide with Claude.
+        const fromCatalog = modelId ? MODEL_OPTIONS.find((item) => item.id === modelId)?.provider : undefined;
+        const resolved = resolveCatalogModel(modelId || undefined, providerId || fromCatalog);
+        const nextLocal = PROVIDER_TO_LOCAL[resolved.provider] ?? PROVIDER_TO_LOCAL[providerId];
         if (!nextLocal) throw new Error("Add an API key in Settings before choosing a model.");
-        const hasKey =
-          settings.providerKeys?.[nextLocal] || (settings.keyPresent && settings.provider === nextLocal);
+        let settings = await api.getSettings();
+        let hasKey = settings.providerKeys?.[nextLocal] || (settings.keyPresent && settings.provider === nextLocal);
+        if (!hasKey && nextLocal === "ollama") {
+          settings = await api.saveSettings({
+            provider: "ollama",
+            apiKey: "ollama-local",
+            model: resolved.model,
+          });
+          hasKey = true;
+        }
+        // Gemini without a saved API key runs on Vertex through the VM (no key to paste).
+        if (!hasKey && nextLocal === "gemini") {
+          settings = await api.saveSettings({
+            provider: "gemini",
+            model: resolved.model,
+          });
+          hasKey = true;
+        }
         if (!hasKey) {
           throw new Error(
-            nextLocal === "gemini"
-              ? "Add a Gemini API key in Settings first."
+            nextLocal === "anthropic"
+              ? "Add an Anthropic API key in Settings first."
               : nextLocal === "openai"
                 ? "Add an OpenAI API key in Settings first."
-                : "Add an Anthropic API key in Settings first.",
+                : nextLocal === "gemini"
+                  ? "Add a Gemini API key in Settings first."
+                  : "Add an API key in Settings before choosing a model.",
           );
         }
         await api.saveSettings({
           provider: nextLocal,
-          model: input.model ?? settings.model,
+          ...(nextLocal === "ollama" ? { apiKey: "ollama-local" } : {}),
+          model: resolved.model,
         });
       }
     },

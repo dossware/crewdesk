@@ -16,7 +16,7 @@ import {
 
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 
-export const LOCAL_PROVIDERS = ["anthropic", "openai", "gemini"] as const;
+export const LOCAL_PROVIDERS = ["anthropic", "openai", "gemini", "ollama"] as const;
 export type LocalProvider = (typeof LOCAL_PROVIDERS)[number];
 
 export {
@@ -203,25 +203,25 @@ export function createLocalWorkspaceApi(accountFetch: typeof fetch) {
       request("v1/local/live/status", {}, (value) => {
         const data = record(value);
         if (!data || data.enabled !== true) return null;
-        return { enabled: true as const, provider: isString(data.provider) ? data.provider : "vertex", model: isString(data.model) ? data.model : "" };
+        return {
+          enabled: true as const,
+          provider: isString(data.provider) ? data.provider : "vertex",
+          model: isString(data.model) ? data.model : "",
+        };
       }),
     requestLiveTicket: (agentId: string) =>
-      request(
-        "v1/local/live/ticket",
-        { method: "POST", body: JSON.stringify({ agentId }) },
-        (value) => {
-          const data = record(value);
-          if (!data || !isString(data.ticket) || !isString(data.wsPath) || !isString(data.agentName)) return null;
-          return {
-            ticket: data.ticket,
-            wsPath: data.wsPath,
-            agentName: data.agentName,
-            system: isString(data.system) ? data.system : "",
-            agentId: isString(data.agentId) ? data.agentId : agentId,
-            expiresAt: typeof data.expiresAt === "number" ? data.expiresAt : 0,
-          };
-        },
-      ),
+      request("v1/local/live/ticket", { method: "POST", body: JSON.stringify({ agentId }) }, (value) => {
+        const data = record(value);
+        if (!data || !isString(data.ticket) || !isString(data.wsPath) || !isString(data.agentName)) return null;
+        return {
+          ticket: data.ticket,
+          wsPath: data.wsPath,
+          agentName: data.agentName,
+          system: isString(data.system) ? data.system : "",
+          agentId: isString(data.agentId) ? data.agentId : agentId,
+          expiresAt: typeof data.expiresAt === "number" ? data.expiresAt : 0,
+        };
+      }),
     saveSearchSettings: (input: { provider: SearchProvider; apiKey?: string; endpoint?: string }) =>
       request("v1/local/settings/search", { method: "PUT", body: JSON.stringify(input) }, readSearchSettings),
     listMemories: (agentId?: string) =>
@@ -261,8 +261,9 @@ export function createLocalWorkspaceApi(accountFetch: typeof fetch) {
       request("v1/local/agents", {}, (value) => {
         const agents = record(value)?.agents;
         if (!Array.isArray(agents)) return null;
+        // Skip undecodable rows (e.g. bad seed avatars) instead of failing the whole workspace.
         const list = agents.map(readAgent).filter((item): item is LocalAgent => item !== null);
-        return list.length === agents.length ? { agents: list } : null;
+        return { agents: list, isAdmin: record(value)?.isAdmin === true };
       }),
     createAgent: (input: {
       name: string;
@@ -533,9 +534,14 @@ function readSettings(value: unknown): LocalSettings | null {
   if (typeof data.keyPresent !== "boolean") return null;
   if (!(data.keyLast4 === null || isString(data.keyLast4))) return null;
   const model = data.model === null || data.model === undefined ? null : isString(data.model) ? data.model : null;
-  const providerKeys: Record<LocalProvider, boolean> = { anthropic: false, openai: false, gemini: false };
+  const providerKeys: Record<LocalProvider, boolean> = {
+    anthropic: false,
+    openai: false,
+    gemini: false,
+    ollama: false,
+  };
   if (isDynamicRecord(data.providerKeys)) {
-    for (const key of ["anthropic", "openai", "gemini"] as const) {
+    for (const key of LOCAL_PROVIDERS) {
       providerKeys[key] = data.providerKeys[key] === true;
     }
   } else if (provider) {

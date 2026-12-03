@@ -45,6 +45,66 @@ import {
 } from "./local-workspace-api";
 import "./local-workspace.css";
 
+/**
+ * Library files the agent wrote as markdown, e.g. ![shop.png](/api/browser/v1/local/library/<id>/content).
+ * The file extension in the alt text decides whether the chat shows a picture, a player, or a video.
+ */
+const LIBRARY_MEDIA_PATTERN = /(!?)\[([^\]\n]{0,200})\]\((\/api\/browser\/v1\/local\/library\/[^)\s]{1,200})\)/gu;
+const AUDIO_EXTENSION = /\.(wav|mp3|ogg|m4a)$/iu;
+const VIDEO_EXTENSION = /\.(mp4|webm|mov)$/iu;
+
+type MessagePart =
+  | { kind: "text"; text: string }
+  | { kind: "image" | "audio" | "video" | "file"; alt: string; src: string };
+
+/** `![x](library)` shows media in place; a plain `[x](library)` link is a file to download (e.g. a PDF). */
+function messageParts(content: string): MessagePart[] {
+  const parts: MessagePart[] = [];
+  let last = 0;
+  for (const match of content.matchAll(LIBRARY_MEDIA_PATTERN)) {
+    const index = match.index ?? 0;
+    if (index > last) parts.push({ kind: "text", text: content.slice(last, index) });
+    const isMedia = match[1] === "!";
+    const alt = match[2] ?? "";
+    const src = match[3] ?? "";
+    const kind = !isMedia
+      ? "file"
+      : AUDIO_EXTENSION.test(alt)
+        ? "audio"
+        : VIDEO_EXTENSION.test(alt)
+          ? "video"
+          : "image";
+    parts.push({ kind, alt, src });
+    last = index + match[0].length;
+  }
+  if (last < content.length) parts.push({ kind: "text", text: content.slice(last) });
+  return parts;
+}
+
+function MessageContent(props: { content: string }) {
+  return (
+    <For each={messageParts(props.content)}>
+      {(part) => {
+        if (part.kind === "text") return part.text;
+        if (part.kind === "file") {
+          return (
+            <a class="lw-bubble-file" href={part.src} download={part.alt}>
+              Download {part.alt}
+            </a>
+          );
+        }
+        if (part.kind === "audio") {
+          return <audio class="lw-bubble-media" controls preload="none" src={part.src} aria-label={part.alt} />;
+        }
+        if (part.kind === "video") {
+          return <video class="lw-bubble-media" controls preload="metadata" src={part.src} aria-label={part.alt} />;
+        }
+        return <img class="lw-bubble-image" src={part.src} alt={part.alt} loading="lazy" />;
+      }}
+    </For>
+  );
+}
+
 interface Copy {
   agents: string;
   groups: string;
@@ -167,7 +227,7 @@ const COPY: Record<"en" | "th", Copy> = {
     attach: "Attach",
     settingsTitle: "Settings",
     settingsBody:
-      "Choose one provider and enter its API key. The key is stored on this server only, and is never shown again in full.",
+      "Choose one provider and enter its API key. Ollama needs no real key — leave it blank. Keys stay on this server only.",
     preferences: "Preferences",
     connectors: "Connectors",
     library: "Library",
@@ -266,7 +326,7 @@ const COPY: Record<"en" | "th", Copy> = {
     runTask: "รันพื้นหลัง",
     attach: "แนบไฟล์",
     settingsTitle: "การตั้งค่า",
-    settingsBody: "เลือกผู้ให้บริการหนึ่งรายแล้วใส่คีย์ API คีย์ถูกเก็บที่เซิร์ฟเวอร์นี้เท่านั้น และจะไม่แสดงทั้งหมดอีก",
+    settingsBody: "เลือกผู้ให้บริการหนึ่งรายแล้วใส่คีย์ API — Ollama ไม่ต้องใส่คีย์จริง เว้นว่างได้ คีย์ถูกเก็บที่เซิร์ฟเวอร์นี้เท่านั้น",
     preferences: "การปรับแต่ง",
     connectors: "ตัวเชื่อมต่อ",
     library: "คลังไฟล์",
@@ -344,11 +404,12 @@ const COPY: Record<"en" | "th", Copy> = {
   },
 };
 
-const PROVIDERS: LocalProvider[] = ["anthropic", "gemini", "openai"];
+const PROVIDERS: LocalProvider[] = ["anthropic", "gemini", "openai", "ollama"];
 const PROVIDER_LABELS: Record<LocalProvider, string> = {
   anthropic: "Anthropic",
   openai: "OpenAI",
   gemini: "Gemini",
+  ollama: "Ollama",
 };
 const SEARCH_LABELS: Record<SearchProvider, string> = {
   brave: "Brave",
@@ -748,7 +809,11 @@ export function LocalWorkspace(props: {
     try {
       const next = await api.saveSettings({
         provider: provider(),
-        ...(apiKey().trim() ? { apiKey: apiKey().trim() } : {}),
+        ...(apiKey().trim()
+          ? { apiKey: apiKey().trim() }
+          : provider() === "ollama"
+            ? { apiKey: "ollama-local", model: "qwen3.8:latest" }
+            : {}),
       });
       setSettings(next);
       setApiKey("");
@@ -1096,7 +1161,7 @@ export function LocalWorkspace(props: {
                   <Show when={messageAgent(message)}>{(agent) => <FlameAvatar look={agent().avatar} size="sm" />}</Show>
                   <div class="local-workspace-bubble">
                     <Show when={messageAgent(message)}>{(agent) => <p class="lw-bubble-name">{agent().name}</p>}</Show>
-                    {message.content}
+                    <MessageContent content={message.content} />
                   </div>
                 </div>
               )}

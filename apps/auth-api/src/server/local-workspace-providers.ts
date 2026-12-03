@@ -1,7 +1,7 @@
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { recordFromUnknown, type ToolCall, type ToolDefinition } from "./local-workspace-tools";
 
-export const LOCAL_PROVIDERS = ["anthropic", "openai", "gemini"] as const;
+export const LOCAL_PROVIDERS = ["anthropic", "openai", "gemini", "ollama"] as const;
 export type LocalProvider = (typeof LOCAL_PROVIDERS)[number];
 
 export function isLocalProvider(value: unknown): value is LocalProvider {
@@ -11,25 +11,39 @@ export function isLocalProvider(value: unknown): value is LocalProvider {
 export const PROVIDER_MODELS: Record<LocalProvider, string> = {
   anthropic: "claude-sonnet-5-5",
   openai: "gpt-4.1-mini",
-  gemini: "gemini-2.0-flash",
+  gemini: "gemini-3-flash-preview",
+  ollama: "qwen3.8:latest",
 };
 
 const KNOWN_MODELS: Record<LocalProvider, readonly string[]> = {
   anthropic: ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5", "claude-sonnet-4-5"],
   openai: ["gpt-4.1", "gpt-4.1-mini"],
-  gemini: ["gemini-2.0-flash", "gemini-2.5-pro", "gemini-2.0-flash-lite"],
+  gemini: ["gemini-3-flash-preview", "gemini-3.1-pro-preview", "gemini-2.0-flash"],
+  ollama: ["qwen3.8:latest", "scb10x/typhoon-ocr1.5-3b:latest", "glm-ocr:latest"],
 };
+
+export function isOllamaOcrModel(model: string): boolean {
+  const id = model.trim().toLowerCase();
+  return id.includes("ocr") || id.includes("typhoon-ocr") || id.includes("glm-ocr");
+}
+
+export const DEFAULT_OLLAMA_BASE_URL = "https://ollama.dossware.com";
 
 export function resolveProviderModel(provider: LocalProvider, model?: string | null): string {
   const trimmed = typeof model === "string" ? model.trim() : "";
+  // Retired Hermes tag → plain Qwen.
+  if (provider === "ollama" && /hermes/i.test(trimmed)) return PROVIDER_MODELS.ollama;
   if (trimmed && KNOWN_MODELS[provider].includes(trimmed)) return trimmed;
   if (trimmed && provider === "anthropic" && trimmed.startsWith("claude-")) return trimmed;
   if (trimmed && provider === "openai" && (trimmed.startsWith("gpt-") || trimmed.startsWith("o"))) return trimmed;
   if (trimmed && provider === "gemini" && trimmed.startsWith("gemini-")) return trimmed;
+  // Ollama model tags are free-form (name:tag).
+  if (trimmed && provider === "ollama") return trimmed;
   return PROVIDER_MODELS[provider];
 }
 
 export const PROVIDER_TIMEOUT_MS = 60_000;
+export const OLLAMA_TIMEOUT_MS = 180_000;
 export const TOOL_ROUND_CAP = 8;
 const HISTORY_LIMIT = 40;
 
@@ -50,8 +64,13 @@ export interface ChatHistoryItem {
   agentName?: string;
 }
 
+/** Sentinel stored as the Gemini "key" when the user has no API key and uses Vertex via the VM bridge. */
+export const VERTEX_GEMINI_KEY = "vertex";
+
 export interface ProviderBindings {
   endpoint(fallback: string): string;
+  ollamaBaseUrl?: () => string;
+  vertexBridge?: () => { port: string; secret: string } | null;
   fetchImpl?: (input: string | URL, init?: RequestInit) => Promise<Response>;
 }
 
@@ -69,7 +88,8 @@ export async function runToolLoop(options: {
   maxRounds?: number;
 }): Promise<string> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? PROVIDER_TIMEOUT_MS);
+  const defaultTimeout = options.provider === "ollama" ? OLLAMA_TIMEOUT_MS : PROVIDER_TIMEOUT_MS;
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? defaultTimeout);
   const events: ProviderEvent[] = [...historyTurns(options.history), { kind: "user", content: options.userMessage }];
   const model = resolveProviderModel(options.provider, options.model);
   try {
@@ -122,7 +142,32 @@ async function completeProviderTurn(options: {
 }): Promise<CompletionTurn> {
   if (options.provider === "anthropic") return completeAnthropic(options);
   if (options.provider === "openai") return completeOpenAi(options);
+  if (options.provider === "ollama") return completeOllama(options);
   return completeGemini(options);
+}
+
+function ollamaChatCompletionsUrl(bindings: ProviderBindings): string {
+  const base = (bindings.ollamaBaseUrl?.() ?? DEFAULT_OLLAMA_BASE_URL).replace(/\/+$/u, "");
+  return `${base}/v1/chat/completions`;
+}
+
+async function completeOllama(options: {
+  apiKey: string;
+  model: string;
+  instructions: string;
+  events: ProviderEvent[];
+  tools: ToolDefinition[];
+  bindings: ProviderBindings;
+  signal: AbortSignal;
+}): Promise<CompletionTurn> {
+  return completeOpenAi({
+    ...options,
+    apiKey: options.apiKey.trim() || "ollama-local",
+    bindings: {
+      ...options.bindings,
+      endpoint: () => ollamaChatCompletionsUrl(options.bindings),
+    },
+  });
 }
 
 function historyTurns(history: ChatHistoryItem[]): ProviderEvent[] {
@@ -241,6 +286,8 @@ async function completeOpenAi(options: {
   const body = {
     model: options.model,
     messages,
+    // Ask for long replies — local Ollama and workflow OCR/content jobs need room.
+    max_tokens: 8192,
     ...(options.tools.length > 0
       ? {
           tools: options.tools.map((tool) => ({
@@ -283,24 +330,34 @@ async function completeGemini(options: {
   signal: AbortSignal;
 }): Promise<CompletionTurn> {
   const contents: DynamicRecord[] = [];
+  // Gemini needs every result for one model turn in a single user turn, with one part per call.
+  let resultParts: DynamicRecord[] | null = null;
   for (const event of options.events) {
     if (event.kind === "user") {
+      resultParts = null;
       contents.push({ role: "user", parts: [{ text: event.content }] });
       continue;
     }
     if (event.kind === "assistant") {
+      resultParts = null;
       const parts: DynamicRecord[] = [];
       if (event.content.trim()) parts.push({ text: event.content });
       for (const call of event.toolCalls ?? []) {
-        parts.push({ functionCall: { name: call.name, args: call.input } });
+        parts.push({
+          functionCall: { name: call.name, args: call.input },
+          ...(call.thoughtSignature ? { thoughtSignature: call.thoughtSignature } : {}),
+        });
       }
       contents.push({ role: "model", parts });
       continue;
     }
-    contents.push({
-      role: "user",
-      parts: [{ functionResponse: { name: event.name, response: { content: event.content } } }],
-    });
+    const part: DynamicRecord = { functionResponse: { name: event.name, response: { content: event.content } } };
+    if (resultParts) {
+      resultParts.push(part);
+    } else {
+      resultParts = [part];
+      contents.push({ role: "user", parts: resultParts });
+    }
   }
   const body = {
     system_instruction: { parts: [{ text: options.instructions }] },
@@ -320,13 +377,16 @@ async function completeGemini(options: {
       : {}),
   };
   const fallback = `https://generativelanguage.googleapis.com/v1beta/models/${options.model}:generateContent`;
-  const response = await providerFetch({
-    url: options.bindings.endpoint(fallback),
-    headers: { "content-type": "application/json", "x-goog-api-key": options.apiKey },
-    body,
-    bindings: options.bindings,
-    signal: options.signal,
-  });
+  const response =
+    options.apiKey === VERTEX_GEMINI_KEY
+      ? await vertexGeminiFetch({ model: options.model, body, bindings: options.bindings, signal: options.signal })
+      : await providerFetch({
+          url: options.bindings.endpoint(fallback),
+          headers: { "content-type": "application/json", "x-goog-api-key": options.apiKey },
+          body,
+          bindings: options.bindings,
+          signal: options.signal,
+        });
   const candidates = isDynamicRecord(response) && Array.isArray(response.candidates) ? response.candidates : [];
   const first = candidates[0];
   const parts =
@@ -345,11 +405,46 @@ async function completeGemini(options: {
         id: `call_${callIndex}`,
         name: part.functionCall.name,
         input: recordFromUnknown(part.functionCall.args),
+        ...(isString(part.thoughtSignature) ? { thoughtSignature: part.thoughtSignature } : {}),
       });
     }
   }
   if (!text.trim() && toolCalls.length === 0) throw new ProviderError("The provider returned an empty reply.", 502);
   return { text: text.trim(), toolCalls };
+}
+
+/** Gemini via Vertex: the VM bridge holds ADC, so no API key is needed. */
+async function vertexGeminiFetch(options: {
+  model: string;
+  body: DynamicRecord;
+  bindings: ProviderBindings;
+  signal: AbortSignal;
+}): Promise<DynamicRecord | null> {
+  const bridge = options.bindings.vertexBridge?.();
+  if (!bridge || !bridge.secret) {
+    throw new ProviderError("Vertex AI is not configured on this server.", 503);
+  }
+  const port = Number(bridge.port || "3101");
+  const fetchImpl = options.bindings.fetchImpl ?? fetch;
+  const response = await fetchImpl(`http://127.0.0.1:${port}/v1/local/live/generate`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-workspace-secret": bridge.secret },
+    body: JSON.stringify({ model: options.model, request: options.body }),
+    signal: options.signal,
+  }).catch((error: unknown) => {
+    if (error instanceof Error && error.name === "AbortError") {
+      throw new ProviderError("The provider timed out.", 504);
+    }
+    throw new ProviderError("Vertex AI could not be reached from this server.", 502);
+  });
+  const text = await response.text();
+  if (!response.ok) providerFailure(response.status, text);
+  try {
+    const value = JSON.parse(text);
+    return isDynamicRecord(value) ? value : null;
+  } catch {
+    throw new ProviderError("The provider returned an invalid response.", 502);
+  }
 }
 
 async function providerFetch(options: {
@@ -385,10 +480,10 @@ function providerFailure(status: number, body = ""): never {
   const detail = providerErrorDetail(body);
   const message =
     status === 401 || status === 403
-      ? detail ?? "The API key was refused. Check the key and provider."
+      ? (detail ?? "The API key was refused. Check the key and provider.")
       : status === 429
-        ? detail ?? "The provider rate-limited the request. Try again in a moment."
-        : detail ?? "The provider could not complete this request.";
+        ? (detail ?? "The provider rate-limited the request. Try again in a moment.")
+        : (detail ?? "The provider could not complete this request.");
   throw new ProviderError(message, status >= 400 && status < 600 ? status : 502);
 }
 

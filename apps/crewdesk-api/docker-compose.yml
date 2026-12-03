@@ -71,18 +71,38 @@ services:
       WORKSPACE_OWNER_EMAIL: ${WORKSPACE_OWNER_EMAIL:-}
       # Optional test-only origin that replaces provider API hosts.
       WORKSPACE_PROVIDER_BASE_URL: ${WORKSPACE_PROVIDER_BASE_URL:-}
-      # Optional Vertex Gemini Live for the call button (GCE ADC or VERTEX_CREDENTIAL_FILE via host).
+      # OpenAI-compatible Ollama host for local workspace chat/workflows.
+      WORKSPACE_OLLAMA_BASE_URL: ${WORKSPACE_OLLAMA_BASE_URL:-https://ollama.dossware.com}
+      # Optional Vertex Gemini Live / image gen (service-account JSON or GCE ADC).
       VERTEX_PROJECT: ${VERTEX_PROJECT:-}
       VERTEX_LIVE_LOCATION: ${VERTEX_LIVE_LOCATION:-us-central1}
       VERTEX_LIVE_MODEL: ${VERTEX_LIVE_MODEL:-gemini-live-2.5-flash-native-audio}
       VERTEX_LIVE_PORT: "3101"
+      VERTEX_IMAGE_MODEL: ${VERTEX_IMAGE_MODEL:-gemini-3-pro-image}
+      VERTEX_IMAGE_LOCATION: ${VERTEX_IMAGE_LOCATION:-us-central1}
+      VERTEX_CREDENTIAL_FILE: ${VERTEX_CREDENTIAL_FILE:-}
+      GOOGLE_APPLICATION_CREDENTIALS: ${VERTEX_CREDENTIAL_FILE:-}
       GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
       GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
+      # Shared secret for the crewdesk-browser container (browser_* agent tools). Set in .env.
+      BROWSER_BRIDGE_SECRET: ${BROWSER_BRIDGE_SECRET:-}
     volumes:
       - crewdesk-web:/data
+      - /opt/crewdesk/secrets:/run/secrets:ro
     ports:
       - "${CREWDESK_BIND_ADDRESS:-127.0.0.1}:3100:3100"
       - "${CREWDESK_BIND_ADDRESS:-127.0.0.1}:3101:3101"
+    restart: unless-stopped
+
+  crewdesk-browser:
+    # Headless Chromium for agent browser_* tools. Internal only: no host port, reached as crewdesk-browser:3102.
+    profiles: ["web"]
+    build:
+      context: ../../docker/crewdesk-browser
+    image: crewdesk-browser:local
+    environment:
+      BROWSER_BRIDGE_SECRET: ${BROWSER_BRIDGE_SECRET:?set BROWSER_BRIDGE_SECRET}
+    shm_size: 1g
     restart: unless-stopped
 
   crewdesk-signal:

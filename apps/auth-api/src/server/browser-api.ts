@@ -37,18 +37,15 @@ import { withSuggestedCountry } from "./billing-tax";
 import { companySignInApiOrigin, inviteLinkOrigin } from "./canonical-redirect";
 import { CompanySignInError, type CompanySignInService, WEB_RETURN_PATH } from "./company-sign-in";
 import { randomToken, sha256 } from "./crypto";
-import {
-  type GoogleSignInService,
-  WEB_APP_GOOGLE_SIGN_IN_ERROR_PARAM,
-} from "./google-sign-in";
 import type { CustomServerOffers } from "./custom-server-offers";
 import { runApiResponse } from "./effect-runtime";
+import { type GoogleSignInService, WEB_APP_GOOGLE_SIGN_IN_ERROR_PARAM } from "./google-sign-in";
 import type { readHostLogo } from "./host-logo";
 import type { HostedServerService } from "./hosted-server-service";
 import { HostedSiteInputError, requireIdempotencyKey } from "./hosted-site-contract";
 import type { HostedSiteService } from "./hosted-site-service";
 import { readJsonObject } from "./json-body";
-import { handleLocalWorkspace } from "./local-workspace";
+import { handleLocalMcpOAuthCallback, handleLocalWorkspace } from "./local-workspace";
 import { startOwnerTransfer } from "./owner-transfer";
 import { type Referrals, referralPageQuery, referralState } from "./referrals";
 import { type RemoteControlPlane, RemoteControlPlaneError } from "./remote-control-plane";
@@ -232,6 +229,12 @@ export function handleBrowserApi(request: Request, services: BrowserApiServices)
     return runApiResponse(finishCompanySignIn(request, services), services.errorResponse);
   if (path === "google/return" && request.method === "GET")
     return runApiResponse(finishGoogleSignIn(request, services), services.errorResponse);
+  // OAuth return from an MCP server is a cross-site top-level navigation; the state is the proof.
+  if (path === "v1/local/mcp/oauth/callback" && request.method === "GET")
+    return runApiResponse(
+      Effect.tryPromise(() => handleLocalMcpOAuthCallback(request)),
+      services.errorResponse,
+    );
   if (request.headers.get("Sec-Fetch-Site") === "cross-site")
     return Promise.resolve(failure(403, "browser_request_refused", "The browser request was refused."));
   return runApiResponse(handleBrowserOperation(request, path, services), services.errorResponse);
