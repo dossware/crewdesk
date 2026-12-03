@@ -193,6 +193,7 @@ import {
   soloInputs,
   stepRecord,
   unsupportedNode,
+  upstreamOutputs,
   usedMediaSettings,
 } from "./workflow-walk";
 
@@ -1240,11 +1241,19 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
             case "approval":
               if (runs.awaitApproval(step.id, now())) {
                 changed(step.workflowId);
+                const question = fillWorkflowTemplate(
+                  fieldText(node, "question"),
+                  templateValuesOf(step, run, "person"),
+                );
+                const content = step.input.trim();
+                const APPROVAL_PREVIEW_CHARS = 1500;
+                const preview =
+                  content.length > APPROVAL_PREVIEW_CHARS ? `${content.slice(0, APPROVAL_PREVIEW_CHARS)}…` : content;
                 dependencies.notify({
                   kind: "approval",
                   workflowId: step.workflowId,
                   workflowTitle: titleOf(step.workflowId),
-                  text: fillWorkflowTemplate(fieldText(node, "question"), templateValuesOf(step, run, "person")),
+                  text: preview ? `${question}\n\n${preview}` : question,
                 });
               }
               return;
@@ -1336,10 +1345,16 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               ? fillWorkflowTemplate(message, templateValues(graph, node.id, latest, "person"))
               : null;
             if (fieldText(node, "target") === "github") return githubOutputInput(inputs, filled);
-            return filled ?? inputText(readableAnswerInputs(graph, node.id, latest, inputs));
+            const gathered = upstreamOutputs(graph, node.id, latest);
+            return (
+              filled ?? inputText(readableAnswerInputs(graph, node.id, latest, gathered.length > 0 ? gathered : inputs))
+            );
           }
-          const text = inputText(inputs);
-          if (node.kind !== "agent") return text;
+          if (node.kind !== "agent") return inputText(inputs);
+          // An agent step (e.g. one that sends mail or LINE through its MCP tools) gets every
+          // upstream result, not just the direct parent's, so the content it sends is complete.
+          const gathered = upstreamOutputs(graph, node.id, latest);
+          const text = inputText(gathered.length > 0 ? gathered : inputs);
           const task = fillWorkflowTemplate(fieldText(node, "task"), templateValues(graph, node.id, latest));
           const fields = workflowAnswerFieldsOf(node);
           return agentStepText(

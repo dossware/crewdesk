@@ -20,6 +20,16 @@ export class McpError extends Error {
   }
 }
 
+/** The MCP server answered 401/403: it needs OAuth sign-in or a token. */
+export class McpAuthError extends McpError {
+  readonly wwwAuthenticate: string | null;
+  constructor(wwwAuthenticate: string | null) {
+    super("The MCP server needs sign-in.");
+    this.name = "McpAuthError";
+    this.wwwAuthenticate = wwwAuthenticate;
+  }
+}
+
 export function assertRemoteHttpUrl(value: unknown): string {
   if (!isString(value)) throw new McpError("Enter a URL for the MCP server.");
   let url: URL;
@@ -160,7 +170,12 @@ async function rpc(session: McpSession, body: JsonRpc): Promise<DynamicRecord | 
   const sessionId = response.headers.get("mcp-session-id");
   if (sessionId) session.sessionId = sessionId;
   if (body.id === undefined) return null;
-  if (!response.ok) throw new McpError("The MCP server rejected the request.");
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      throw new McpAuthError(response.headers.get("www-authenticate"));
+    }
+    throw new McpError("The MCP server rejected the request.");
+  }
   const value = await readBody(response);
   if (!isDynamicRecord(value)) throw new McpError("The MCP server returned an invalid response.");
   if (isDynamicRecord(value.error)) {

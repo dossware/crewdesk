@@ -500,7 +500,7 @@ export function toMcpConfig(server: LocalMcpServer): McpServerConfig {
   return {
     id: server.id,
     name: server.name,
-    transport: "http",
+    transport: server.transport === "sse" ? "sse" : "http",
     enabled: true,
     command: "",
     args: [],

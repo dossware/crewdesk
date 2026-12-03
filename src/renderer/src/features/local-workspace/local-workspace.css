@@ -754,3 +754,35 @@
 .lw-file-row[data-active="true"] {
   outline: 1px solid var(--lw-ring, var(--lw-border));
 }
+
+.lw-bubble-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-top: var(--openbot-space-2);
+  border-radius: 10px;
+  border: 1px solid var(--lw-border);
+}
+
+.lw-bubble-media {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  margin-top: var(--openbot-space-2);
+  border-radius: 10px;
+}
+
+.lw-bubble-file {
+  display: inline-block;
+  margin-top: var(--openbot-space-2);
+  padding: 6px 12px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  font-weight: 600;
+  text-decoration: none;
+  opacity: 0.9;
+}
+
+.lw-bubble-file:hover {
+  opacity: 1;
+}

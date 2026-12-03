@@ -18,10 +18,114 @@
   gap: 28px;
 }
 
-.app-loading[data-scene="pile"] .app-loading-stage {
+.app-loading[data-scene="pile"] .app-loading-stage,
+.app-loading[data-scene="flame"] .app-loading-stage {
   position: absolute;
   inset: 0;
   justify-content: center;
+}
+
+.app-loading-flame-stage {
+  position: relative;
+  width: min(520px, 88vw);
+  height: min(340px, 52vh);
+  display: grid;
+  place-items: center;
+}
+
+.app-loading-flame-avatar.flame-avatar-tile {
+  width: 120px;
+  height: 120px;
+}
+
+.app-loading-flame-avatar.flame-avatar-lg {
+  width: 78px;
+  height: 78px;
+}
+
+.app-loading-flame-quiet {
+  width: 120px;
+  height: 120px;
+  filter: drop-shadow(0 0 28px color-mix(in srgb, var(--openbot-flame-red-hot, #ff6a3d) 60%, transparent));
+  animation: app-loading-flame-float 2.6s ease-in-out infinite;
+}
+
+.app-loading-flame-glow {
+  position: absolute;
+  inset: 18% 12%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 58%, color-mix(in srgb, var(--openbot-flame-red-hot, #ff6a3d) 42%, transparent), transparent 68%),
+    radial-gradient(circle at 35% 45%, color-mix(in srgb, var(--openbot-flame-gold-hot, #ffd36a) 28%, transparent), transparent 60%),
+    radial-gradient(circle at 68% 48%, color-mix(in srgb, var(--openbot-flame-purple-hot, #c77dff) 22%, transparent), transparent 62%);
+  filter: blur(18px);
+  opacity: 0.9;
+  animation: app-loading-flame-pulse 2.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.app-loading-flame-crew {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.app-loading-flame-slot {
+  --flame-delay: 0ms;
+  --flame-x: 0px;
+  --flame-y: 0px;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: calc(-50% + var(--flame-x)) calc(-50% + var(--flame-y));
+  animation: app-loading-flame-rise 1.8s var(--openbot-ease-out) var(--flame-delay) both;
+  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--openbot-flame-red-hot, #ff6a3d) 55%, transparent));
+}
+
+.app-loading-flame-avatar {
+  display: block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-loading[data-scene="flame"] .app-loading-flame-slot {
+    animation:
+      app-loading-flame-rise 1.8s var(--openbot-ease-out) var(--flame-delay) both,
+      app-loading-flame-float 2.8s ease-in-out calc(var(--flame-delay) + 1.6s) infinite;
+  }
+}
+
+@keyframes app-loading-flame-rise {
+  from {
+    opacity: 0;
+    transform: translateY(28px) scale(0.72);
+    filter: blur(4px) drop-shadow(0 0 0 transparent);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes app-loading-flame-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes app-loading-flame-pulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
 }
 
 .app-loading-pit-frame {

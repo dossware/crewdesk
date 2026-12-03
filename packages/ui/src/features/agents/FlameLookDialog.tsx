@@ -8,9 +8,10 @@ import {
   type FlameStyle,
 } from "@openbot/contracts/flame-avatar";
 import type { AppTextKey } from "@openbot/i18n";
-import { Button, Dialog, X } from "@openbot/ui";
-import { For } from "solid-js";
+import { Button, Dialog, Input, X } from "@openbot/ui";
+import { For, Show } from "solid-js";
 import { useText } from "../../text";
+import { AgentAvatar } from "./AgentAvatar";
 import { FlameAvatar } from "./FlameAvatar";
 
 const STYLE_KEYS: Record<FlameStyle, AppTextKey> = {
@@ -38,12 +39,19 @@ export function FlameLookDialog(props: {
   look: AgentLook;
   onOpenChange: (open: boolean) => void;
   onChange: (look: AgentLook) => void;
+  avatarUrl?: string | null;
+  uploadBusy?: boolean;
+  onUploadImage?: (file: File) => void;
+  onRemoveImage?: () => void;
 }) {
   const { t } = useText();
+  let fileInput: HTMLInputElement | undefined;
 
   function update(patch: Partial<AgentLook>): void {
     props.onChange({ ...props.look, ...patch });
   }
+
+  const canUpload = () => typeof props.onUploadImage === "function";
 
   return (
     <Dialog.Root open={props.open} onOpenChange={props.onOpenChange}>
@@ -60,8 +68,68 @@ export function FlameLookDialog(props: {
               {t("agent.flame.description")}
             </Dialog.Description>
             <div class="flame-look-preview">
-              <FlameAvatar look={props.look} size="tile" />
+              <Show when={props.avatarUrl} fallback={<FlameAvatar look={props.look} size="tile" />}>
+                <AgentAvatar url={props.avatarUrl} motion="always" />
+              </Show>
             </div>
+            <Show when={canUpload()}>
+              <div class="flame-look-group">
+                <div class="flame-look-upload-heading">
+                  <p class="flame-look-group-label">{t("agentSettings.avatar.image")}</p>
+                  <Show when={props.avatarUrl && props.onRemoveImage}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={props.uploadBusy}
+                      onClick={() => props.onRemoveImage?.()}
+                    >
+                      {t("common.remove")}
+                    </Button>
+                  </Show>
+                </div>
+                <Input
+                  ref={(element) => (fileInput = element)}
+                  class="sr-only"
+                  type="file"
+                  aria-label={t("agentSettings.avatar.attachFiles")}
+                  accept="image/png,image/jpeg,image/gif,image/webp"
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    if (file) props.onUploadImage?.(file);
+                    event.currentTarget.value = "";
+                  }}
+                />
+                <Button
+                  variant="ghost"
+                  type="button"
+                  class={["avatar-image-upload", { "avatar-image-upload-active": Boolean(props.avatarUrl) }]}
+                  disabled={props.uploadBusy}
+                  onClick={() => fileInput?.click()}
+                >
+                  <span class="avatar-image-upload-preview">
+                    <Show
+                      when={props.avatarUrl}
+                      fallback={
+                        <svg aria-hidden="true" viewBox="0 0 24 24">
+                          <path d="M12 5v14M5 12h14" />
+                        </svg>
+                      }
+                    >
+                      <AgentAvatar url={props.avatarUrl} />
+                    </Show>
+                  </span>
+                  <span>
+                    <strong>
+                      {props.avatarUrl
+                        ? t("agentSettings.avatar.replaceImage")
+                        : t("agentSettings.avatar.uploadImage")}
+                    </strong>
+                    <small>{t("agentSettings.avatar.imageHint")}</small>
+                  </span>
+                </Button>
+              </div>
+            </Show>
             <div class="flame-look-group">
               <p class="flame-look-group-label">{t("agent.flame.style")}</p>
               <div class="flame-look-options" role="radiogroup" aria-label={t("agent.flame.style")}>

@@ -10,6 +10,7 @@ import {
   requestBillingService,
   requestCompanySignIn,
   requestCustomServerOffers,
+  requestGoogleSignIn,
   requestHostedServerService,
   requestHostedSiteService,
   requestOwnerTransferEmailDelivery,
@@ -29,6 +30,7 @@ function handle({ request }: { request: Request }) {
       return remote;
     },
     companySignIn: requestCompanySignIn,
+    googleSignIn: requestGoogleSignIn,
     hostLogo: (hostId, version) => readHostLogo(requestAvatarBucket(), hostId, version),
     hosting: requestHostedServerService,
     customServerOffers: requestCustomServerOffers,

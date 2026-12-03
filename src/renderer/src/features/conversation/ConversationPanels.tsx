@@ -71,6 +71,7 @@ import {
   sideSplitShare,
 } from "./side-split-layout";
 import { type CodexLivePort, createCodexLiveConversation } from "./stores/codex-live-conversation-store";
+import { createVertexLiveConversation } from "./stores/vertex-live-conversation-store";
 import { MAX_SIDE_SPLITS } from "./stores/panels-store";
 import type { VoiceConversationKind } from "./stores/voice-session-store";
 import { useVoiceTalkKey } from "./voice-talk-key";
@@ -99,6 +100,11 @@ function VoiceConversationPane(pill: VoicePillPresence) {
     return ownerId ? controller.voiceSessions.running(ownerId) : null;
   });
   if (channel) return <VoiceConversation kind={running ?? "transcribed"} open={pill.open} onClosed={pill.onClosed} />;
+  const vertexLive = untrack(() => props.runtime?.vertexLive);
+  if (vertexLive) {
+    const liveKind: VoiceConversationKind = running ?? "vertex-live";
+    return <VoiceConversation kind={liveKind} vertexLive={vertexLive} open={pill.open} onClosed={pill.onClosed} />;
+  }
   const runtimeLive = untrack(() => props.runtime?.liveVoice);
   if (runtimeLive) {
     const liveKind: VoiceConversationKind = running ?? "codex-live";
@@ -129,7 +135,13 @@ interface VoicePillPresence {
   onClosed: () => void;
 }
 
-function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversationKind; port?: CodexLivePort }) {
+function VoiceConversation(
+  paneProps: VoicePillPresence & {
+    kind: VoiceConversationKind;
+    port?: CodexLivePort;
+    vertexLive?: { requestTicket: (agentId: string) => Promise<{ ticket: string; wsPath: string; agentName: string; system: string }> };
+  },
+) {
   const controller = useConversationController();
   const { props, channel, startVoiceConversation, endVoiceConversation } = useConversationViewScope();
   const agentId = untrack(() => conversationOwnerId(props));
@@ -137,10 +149,16 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
   const serverId = untrack(() => props.server?.id ?? LOCAL_SERVER_ID);
   const kind = untrack(() => paneProps.kind);
   const port = untrack(() => paneProps.port);
+  const vertexLive = untrack(() => paneProps.vertexLive);
   const conversation = controller.voiceSessions.open(agentId, kind, () =>
-    kind === "codex-live"
-      ? createCodexLiveConversation({ agentId, serverId, ...(port ? { port } : {}) })
-      : startVoiceConversation(agentId),
+    kind === "vertex-live" && vertexLive
+      ? createVertexLiveConversation({
+          agentId,
+          requestTicket: () => vertexLive.requestTicket(agentId),
+        })
+      : kind === "codex-live"
+        ? createCodexLiveConversation({ agentId, serverId, ...(port ? { port } : {}) })
+        : startVoiceConversation(agentId),
   );
   const talkMode = useVoiceTalkMode();
   createEffect(talkMode, (mode) => conversation.setTalkMode(mode));

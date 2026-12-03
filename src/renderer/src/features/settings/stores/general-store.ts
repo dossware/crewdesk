@@ -34,7 +34,10 @@ export function createSettingsGeneralStore(props: GeneralStoreProps) {
     AGENT_PROVIDERS.filter(
       (provider) =>
         provider !== "acp" &&
-        isEnabledProvider(provider) &&
+        (isEnabledProvider(provider) ||
+          // Self-hosted web exposes OpenCode as the Ollama slot when the runtime advertises it.
+          (provider === "opencode" &&
+            props.agentStatus?.providers?.some((candidate) => candidate.id === "opencode") === true)) &&
         (!props.providerHostName ||
           !isLocalOnlyProvider(provider) ||
           props.agentStatus?.providers?.some((candidate) => candidate.id === provider) === true),
@@ -72,7 +75,10 @@ export function createSettingsGeneralStore(props: GeneralStoreProps) {
                   : undefined;
       return {
         id: provider,
-        name: agentProviderName(provider),
+        name:
+          provider === "opencode" && props.agentStatus?.providers?.some((candidate) => candidate.id === "opencode")
+            ? (props.agentStatus?.providers?.find((candidate) => candidate.id === "opencode")?.displayName ?? "Ollama")
+            : agentProviderName(provider),
         description: props.providerHostName
           ? i18n.t("provider.availableOnHost", { name: props.providerHostName })
           : i18n.t("provider.availableHere"),

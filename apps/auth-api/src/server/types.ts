@@ -65,13 +65,22 @@ export interface WorkerBindings {
   WORKSPACE_KEY_SECRET?: string;
   /** Test-only: origin that replaces provider API hosts. */
   WORKSPACE_PROVIDER_BASE_URL?: string;
+  /** OpenAI-compatible Ollama base URL (defaults to https://ollama.dossware.com). */
+  WORKSPACE_OLLAMA_BASE_URL?: string;
   /** Optional server-owner email; that account is always a workspace admin. */
   WORKSPACE_OWNER_EMAIL?: string;
   /** Optional server-owner user id; that account is always a workspace admin. */
   WORKSPACE_OWNER_USER_ID?: string;
   /** Persistent data directory for the Library (defaults to /data). */
   WORKSPACE_DATA_DIR?: string;
+  /** Local vertex-live bridge port (image gen + Gemini Live). */
+  VERTEX_LIVE_PORT?: string;
+  /** Shared secret for the crewdesk-browser container (browser_* agent tools). */
+  BROWSER_BRIDGE_SECRET?: string;
   COMPANY_SIGN_IN_SECRET?: string;
+  /** Optional Google OAuth client for personal Gmail sign-in on the web login page. */
+  GOOGLE_OAUTH_CLIENT_ID?: string;
+  GOOGLE_OAUTH_CLIENT_SECRET?: string;
   HOSTED_ARCHIVE_KEY_SECRET?: string;
   B2_WORKER_KEY_ID_EU?: string;
   B2_WORKER_APPLICATION_KEY_EU?: string;
