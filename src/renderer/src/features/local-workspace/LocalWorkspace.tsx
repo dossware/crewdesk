@@ -45,6 +45,74 @@ import {
 } from "./local-workspace-api";
 import "./local-workspace.css";
 
+/**
+ * Library files the agent wrote as markdown, e.g. ![shop.png](/api/browser/v1/local/library/<id>/content).
+ * The file extension in the alt text decides whether the chat shows a picture, a player, or a video.
+ */
+const LIBRARY_MEDIA_PATTERN = /(!?)\[([^\]\n]{0,200})\]\((\/api\/browser\/v1\/local\/library\/[^)\s]{1,200})\)/gu;
+const AUDIO_EXTENSION = /\.(wav|mp3|ogg|m4a)$/iu;
+const VIDEO_EXTENSION = /\.(mp4|webm|mov)$/iu;
+
+type MessagePart =
+  | { kind: "text"; text: string }
+  | { kind: "image" | "audio" | "video" | "file"; alt: string; src: string };
+
+/** `![x](library)` shows media in place; a plain `[x](library)` link is a file to download (e.g. a PDF). */
+function messageParts(content: string): MessagePart[] {
+  const parts: MessagePart[] = [];
+  let last = 0;
+  for (const match of content.matchAll(LIBRARY_MEDIA_PATTERN)) {
+    const index = match.index ?? 0;
+    if (index > last) parts.push({ kind: "text", text: content.slice(last, index) });
+    const isMedia = match[1] === "!";
+    const alt = match[2] ?? "";
+    const src = match[3] ?? "";
+    const kind = !isMedia
+      ? "file"
+      : AUDIO_EXTENSION.test(alt)
+        ? "audio"
+        : VIDEO_EXTENSION.test(alt)
+          ? "video"
+          : "image";
+    parts.push({ kind, alt, src });
+    last = index + match[0].length;
+  }
+  if (last < content.length) parts.push({ kind: "text", text: content.slice(last) });
+  return parts;
+}
+
+function MessageContent(props: { content: string }) {
+  return (
+    <For each={messageParts(props.content)}>
+      {(part) => {
+        if (part.kind === "text") return part.text;
+        if (part.kind === "file") {
+          return (
+            <a class="lw-bubble-file" href={part.src} download={part.alt}>
+              {part.alt}
+            </a>
+          );
+        }
+        if (part.kind === "audio") {
+          return (
+            <audio class="lw-bubble-media" controls preload="none" src={part.src} aria-label={part.alt}>
+              <track kind="captions" />
+            </audio>
+          );
+        }
+        if (part.kind === "video") {
+          return (
+            <video class="lw-bubble-media" controls preload="metadata" src={part.src} aria-label={part.alt}>
+              <track kind="captions" />
+            </video>
+          );
+        }
+        return <img class="lw-bubble-image" src={part.src} alt={part.alt} loading="lazy" />;
+      }}
+    </For>
+  );
+}
+
 interface Copy {
   agents: string;
   groups: string;
@@ -86,6 +154,10 @@ interface Copy {
   flameColor: string;
   silhouette: string;
   instructions: string;
+  agentModel: string;
+  agentModelDefault: string;
+  agentModelId: string;
+  agentModelSavedToast: string;
   create: string;
   createdToast: string;
   groupCreatedToast: string;
@@ -167,7 +239,7 @@ const COPY: Record<"en" | "th", Copy> = {
     attach: "Attach",
     settingsTitle: "Settings",
     settingsBody:
-      "Choose one provider and enter its API key. The key is stored on this server only, and is never shown again in full.",
+      "Choose one provider and enter its API key. Ollama needs no real key — leave it blank. Keys stay on this server only.",
     preferences: "Preferences",
     connectors: "Connectors",
     library: "Library",
@@ -187,6 +259,10 @@ const COPY: Record<"en" | "th", Copy> = {
     flameColor: "Flame color",
     silhouette: "Silhouette",
     instructions: "Instructions (optional)",
+    agentModel: "AI model for this agent",
+    agentModelDefault: "Account default",
+    agentModelId: "Model id (optional)",
+    agentModelSavedToast: "This agent's model updated",
     create: "Create",
     createdToast: "Agent created",
     groupCreatedToast: "Group created",
@@ -266,7 +342,7 @@ const COPY: Record<"en" | "th", Copy> = {
     runTask: "รันพื้นหลัง",
     attach: "แนบไฟล์",
     settingsTitle: "การตั้งค่า",
-    settingsBody: "เลือกผู้ให้บริการหนึ่งรายแล้วใส่คีย์ API คีย์ถูกเก็บที่เซิร์ฟเวอร์นี้เท่านั้น และจะไม่แสดงทั้งหมดอีก",
+    settingsBody: "เลือกผู้ให้บริการหนึ่งรายแล้วใส่คีย์ API — Ollama ไม่ต้องใส่คีย์จริง เว้นว่างได้ คีย์ถูกเก็บที่เซิร์ฟเวอร์นี้เท่านั้น",
     preferences: "การปรับแต่ง",
     connectors: "ตัวเชื่อมต่อ",
     library: "คลังไฟล์",
@@ -286,6 +362,10 @@ const COPY: Record<"en" | "th", Copy> = {
     flameColor: "สีเปลวไฟ",
     silhouette: "เงาร่าง",
     instructions: "คำสั่ง (ไม่บังคับ)",
+    agentModel: "โมเดล AI ของเอเจนต์นี้",
+    agentModelDefault: "ตามค่าเริ่มต้นของบัญชี",
+    agentModelId: "ชื่อโมเดล (ไม่บังคับ)",
+    agentModelSavedToast: "เปลี่ยนโมเดลของเอเจนต์นี้แล้ว",
     create: "สร้าง",
     createdToast: "สร้างเอเจนต์แล้ว",
     groupCreatedToast: "สร้างกลุ่มแล้ว",
@@ -344,11 +424,14 @@ const COPY: Record<"en" | "th", Copy> = {
   },
 };
 
-const PROVIDERS: LocalProvider[] = ["anthropic", "gemini", "openai"];
+const PROVIDERS: LocalProvider[] = ["anthropic", "gemini", "openai", "ollama"];
+type AgentProviderChoice = "default" | LocalProvider;
+const AGENT_PROVIDER_CHOICES: AgentProviderChoice[] = ["default", ...PROVIDERS];
 const PROVIDER_LABELS: Record<LocalProvider, string> = {
   anthropic: "Anthropic",
   openai: "OpenAI",
   gemini: "Gemini",
+  ollama: "Ollama",
 };
 const SEARCH_LABELS: Record<SearchProvider, string> = {
   brave: "Brave",
@@ -445,6 +528,8 @@ export function LocalWorkspace(props: {
   const [newShape, setNewShape] = createSignal<FlameShape>(DEFAULT_AGENT_LOOK.shape);
   const [newInstructions, setNewInstructions] = createSignal("");
   const [newScope, setNewScope] = createSignal<AgentScope>("personal");
+  const [newProvider, setNewProvider] = createSignal<AgentProviderChoice>("default");
+  const [newModel, setNewModel] = createSignal("");
   const [groupName, setGroupName] = createSignal("");
   const [groupMembers, setGroupMembers] = createSignal<string[]>([]);
   const [mcpName, setMcpName] = createSignal("");
@@ -700,16 +785,41 @@ export function LocalWorkspace(props: {
     setNewShape(DEFAULT_AGENT_LOOK.shape);
     setNewInstructions("");
     setNewScope("personal");
+    setNewProvider("default");
+    setNewModel("");
+  }
+
+  const providerChoiceLabel = (choice: AgentProviderChoice) =>
+    choice === "default" ? text().agentModelDefault : PROVIDER_LABELS[choice];
+
+  // Each agent keeps its own provider/model, so changing one agent never touches the others.
+  async function setAgentProvider(agent: LocalAgent, choice: AgentProviderChoice) {
+    const next = choice === "default" ? null : choice;
+    if ((agent.provider ?? null) === next) return;
+    setBusy(true);
+    try {
+      const result = await api.updateAgent(agent.id, { provider: next, model: null });
+      setAgents((current) => current.map((item) => (item.id === agent.id ? result.agent : item)));
+      toast.success(text().agentModelSavedToast);
+    } catch (error) {
+      report(error);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function createAgent() {
     setBusy(true);
     try {
+      const choice = newProvider();
       const result = await api.createAgent({
         name: newName().trim() || text().defaultName,
         avatar: encodeAgentLook(newLook()),
         instructions: newInstructions(),
         scope: isAdmin() ? newScope() : "personal",
+        ...(choice === "default"
+          ? {}
+          : { provider: choice, ...(newModel().trim() ? { model: newModel().trim() } : {}) }),
       });
       setAgents((current) => [result.agent, ...current]);
       resetCreateForm();
@@ -743,12 +853,34 @@ export function LocalWorkspace(props: {
     }
   }
 
+  // Picking a provider that needs no new key (already saved, or Gemini/Claude via Vertex, or Ollama)
+  // switches the active provider right away instead of waiting for "Save".
+  async function switchProvider(next: LocalProvider) {
+    setProvider(next);
+    setApiKey("");
+    const keyless = next === "gemini" || next === "anthropic" || next === "ollama";
+    if (next === settings()?.provider || !(keyless || settings()?.providerKeys[next])) return;
+    setBusy(true);
+    try {
+      setSettings(await api.saveSettings({ provider: next }));
+      toast.success(PROVIDER_LABELS[next]);
+    } catch (error) {
+      report(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function saveSettings() {
     setBusy(true);
     try {
       const next = await api.saveSettings({
         provider: provider(),
-        ...(apiKey().trim() ? { apiKey: apiKey().trim() } : {}),
+        ...(apiKey().trim()
+          ? { apiKey: apiKey().trim() }
+          : provider() === "ollama"
+            ? { apiKey: "ollama-local", model: "qwen3.8:latest" }
+            : {}),
       });
       setSettings(next);
       setApiKey("");
@@ -1029,6 +1161,29 @@ export function LocalWorkspace(props: {
             <Show when={selectedAgent() && !selectedGroup()}>
               <p class="lw-note">{selectedAgent()?.scope === "shared" ? text().shared : text().personal}</p>
             </Show>
+            <Show when={!selectedGroup() && selectedAgent()}>
+              {(agent) => (
+                <Select<AgentProviderChoice>
+                  options={AGENT_PROVIDER_CHOICES}
+                  value={agent().provider ?? "default"}
+                  disallowEmptySelection={true}
+                  disabled={busy()}
+                  onChange={(option) => {
+                    if (option) void setAgentProvider(agent(), option);
+                  }}
+                  itemComponent={(item) => (
+                    <SelectItem item={item.item}>{providerChoiceLabel(item.item.rawValue)}</SelectItem>
+                  )}
+                >
+                  <SelectTrigger aria-label={text().agentModel}>
+                    <SelectValue<AgentProviderChoice>>
+                      {() => providerChoiceLabel(agent().provider ?? "default")}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent class="lw-select-content" />
+                </Select>
+              )}
+            </Show>
           </div>
           <div class="local-workspace-header-actions">
             <Show when={selectedAgent() || selectedGroup()}>
@@ -1096,7 +1251,7 @@ export function LocalWorkspace(props: {
                   <Show when={messageAgent(message)}>{(agent) => <FlameAvatar look={agent().avatar} size="sm" />}</Show>
                   <div class="local-workspace-bubble">
                     <Show when={messageAgent(message)}>{(agent) => <p class="lw-bubble-name">{agent().name}</p>}</Show>
-                    {message.content}
+                    <MessageContent content={message.content} />
                   </div>
                 </div>
               )}
@@ -1206,6 +1361,29 @@ export function LocalWorkspace(props: {
                 <Field label={text().instructions}>
                   <Textarea value={newInstructions()} onValueChange={setNewInstructions} rows={3} />
                 </Field>
+                <Field label={text().agentModel}>
+                  <Select<AgentProviderChoice>
+                    options={AGENT_PROVIDER_CHOICES}
+                    value={newProvider()}
+                    disallowEmptySelection={true}
+                    onChange={(option) => {
+                      if (option) setNewProvider(option);
+                    }}
+                    itemComponent={(item) => (
+                      <SelectItem item={item.item}>{providerChoiceLabel(item.item.rawValue)}</SelectItem>
+                    )}
+                  >
+                    <SelectTrigger aria-label={text().agentModel}>
+                      <SelectValue<AgentProviderChoice>>{() => providerChoiceLabel(newProvider())}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent class="lw-select-content" />
+                  </Select>
+                </Field>
+                <Show when={newProvider() !== "default"}>
+                  <Field label={text().agentModelId}>
+                    <Input value={newModel()} onValueChange={setNewModel} />
+                  </Field>
+                </Show>
                 <div class="lw-dialog-actions">
                   <Button variant="outline" onClick={() => setCreateOpen(false)}>
                     {text().cancel}
@@ -1510,7 +1688,7 @@ export function LocalWorkspace(props: {
                         value={provider()}
                         disallowEmptySelection={true}
                         onChange={(option) => {
-                          if (option) setProvider(option);
+                          if (option) void switchProvider(option);
                         }}
                         itemComponent={(item) => (
                           <SelectItem item={item.item}>{PROVIDER_LABELS[item.item.rawValue]}</SelectItem>

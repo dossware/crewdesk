@@ -5,13 +5,14 @@ export function isAgentScope(value: unknown): value is AgentScope {
   return typeof value === "string" && AGENT_SCOPES.some((item) => item === value);
 }
 
-export function requestedScope(value: unknown, isAdmin: boolean): AgentScope {
-  if (isAdmin && value === "shared") return "shared";
-  return "personal";
+// This server is for the organization only, so items are shared with everyone by default.
+// Pass "personal" explicitly to keep something private to its creator.
+export function requestedScope(value: unknown, _isAdmin: boolean): AgentScope {
+  return value === "personal" ? "personal" : "shared";
 }
 
-export function canCreateScope(isAdmin: boolean, scope: AgentScope): boolean {
-  return scope === "personal" || isAdmin;
+export function canCreateScope(_isAdmin: boolean, _scope: AgentScope): boolean {
+  return true;
 }
 
 export function canViewAgent(userId: string, agent: { userId: string; scope: AgentScope }): boolean {
@@ -19,8 +20,21 @@ export function canViewAgent(userId: string, agent: { userId: string; scope: Age
 }
 
 export function canEditAgent(isAdmin: boolean, userId: string, agent: { userId: string; scope: AgentScope }): boolean {
-  if (agent.scope === "shared") return isAdmin;
+  if (agent.scope === "shared") return isAdmin || agent.userId === userId;
   return agent.userId === userId;
+}
+
+export function canViewWorkflow(userId: string, workflow: { userId: string; scope: AgentScope }): boolean {
+  return workflow.scope === "shared" || workflow.userId === userId;
+}
+
+export function canEditWorkflow(
+  isAdmin: boolean,
+  userId: string,
+  workflow: { userId: string; scope: AgentScope },
+): boolean {
+  if (workflow.scope === "shared") return isAdmin || workflow.userId === userId;
+  return workflow.userId === userId;
 }
 
 export function resolveAdminRole(input: {

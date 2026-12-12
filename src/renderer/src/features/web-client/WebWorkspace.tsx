@@ -1381,6 +1381,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const tasksSource = selfHosted ? createLocalTasksSource(props.accountFetch) : webTasksSource(workspace, hostRequest);
   const localStorage = selfHosted ? createLocalStorageUsage(props.accountFetch) : null;
   const localWorkspaceApi = selfHosted ? createLocalWorkspaceApi(props.accountFetch) : null;
+  // Self-hosted: canvas admin mirrors workspace owner/admins (API still enforces shared edits).
+  const workflowsAdmin = () => (selfHosted ? true : canAdministerServer(workspace.state.host?.role));
   const tasksSupported = () => workspace.state.capabilities.includes(AGENT_TASKS_CAPABILITY);
   createEffect(
     () => tasksOpen() && workspace.state.status === "online" && !tasksSupported(),
@@ -3456,7 +3458,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                               <WorkflowsCanvas
                                 host={workflowHost}
                                 serverId={serverId}
-                                admin={canAdministerServer(workspace.state.host?.role)}
+                                admin={workflowsAdmin()}
                                 agents={workspace.profiles()}
                                 models={models()}
                                 status={providerAdmin.status()}

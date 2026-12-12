@@ -1,4 +1,10 @@
-export { AppLogo, type AppLogoAnimation, type AppLogoProps, type AppLogoVariant } from "./AppLogo";
+export {
+  AppLogo,
+  BRAND_PRODUCT_NAME,
+  type AppLogoAnimation,
+  type AppLogoProps,
+  type AppLogoVariant,
+} from "./AppLogo";
 export {
   type BrowserLogoVariant,
   type MobilePlatformLogoVariant,
