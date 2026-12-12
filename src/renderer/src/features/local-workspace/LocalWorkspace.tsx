@@ -804,6 +804,24 @@ export function LocalWorkspace(props: {
     }
   }
 
+  // Picking a provider that needs no new key (already saved, or Gemini/Claude via Vertex, or Ollama)
+  // switches the active provider right away instead of waiting for "Save".
+  async function switchProvider(next: LocalProvider) {
+    setProvider(next);
+    setApiKey("");
+    const keyless = next === "gemini" || next === "anthropic" || next === "ollama";
+    if (next === settings()?.provider || !(keyless || settings()?.providerKeys[next])) return;
+    setBusy(true);
+    try {
+      setSettings(await api.saveSettings({ provider: next }));
+      toast.success(PROVIDER_LABELS[next]);
+    } catch (error) {
+      report(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function saveSettings() {
     setBusy(true);
     try {
@@ -1575,7 +1593,7 @@ export function LocalWorkspace(props: {
                         value={provider()}
                         disallowEmptySelection={true}
                         onChange={(option) => {
-                          if (option) setProvider(option);
+                          if (option) void switchProvider(option);
                         }}
                         itemComponent={(item) => (
                           <SelectItem item={item.item}>{PROVIDER_LABELS[item.item.rawValue]}</SelectItem>
