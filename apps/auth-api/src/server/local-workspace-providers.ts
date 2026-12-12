@@ -64,7 +64,7 @@ export interface ChatHistoryItem {
   agentName?: string;
 }
 
-/** Sentinel stored as the Gemini "key" when the user has no API key and uses Vertex via the VM bridge. */
+/** Sentinel stored as the Gemini/Claude "key" when the user has no API key and uses Vertex via the VM bridge. */
 export const VERTEX_GEMINI_KEY = "vertex";
 
 export interface ProviderBindings {
@@ -225,17 +225,26 @@ async function completeAnthropic(options: {
         }
       : {}),
   };
-  const response = await providerFetch({
-    url: options.bindings.endpoint("https://api.anthropic.com/v1/messages"),
-    headers: {
-      "content-type": "application/json",
-      "x-api-key": options.apiKey,
-      "anthropic-version": "2023-06-01",
-    },
-    body,
-    bindings: options.bindings,
-    signal: options.signal,
-  });
+  const response =
+    options.apiKey === VERTEX_GEMINI_KEY
+      ? await vertexBridgeFetch({
+          path: "/v1/local/live/claude",
+          model: options.model,
+          body,
+          bindings: options.bindings,
+          signal: options.signal,
+        })
+      : await providerFetch({
+          url: options.bindings.endpoint("https://api.anthropic.com/v1/messages"),
+          headers: {
+            "content-type": "application/json",
+            "x-api-key": options.apiKey,
+            "anthropic-version": "2023-06-01",
+          },
+          body,
+          bindings: options.bindings,
+          signal: options.signal,
+        });
   const content = isDynamicRecord(response) && Array.isArray(response.content) ? response.content : [];
   let text = "";
   const toolCalls: ToolCall[] = [];
@@ -414,7 +423,18 @@ async function completeGemini(options: {
 }
 
 /** Gemini via Vertex: the VM bridge holds ADC, so no API key is needed. */
-async function vertexGeminiFetch(options: {
+function vertexGeminiFetch(options: {
+  model: string;
+  body: DynamicRecord;
+  bindings: ProviderBindings;
+  signal: AbortSignal;
+}): Promise<DynamicRecord | null> {
+  return vertexBridgeFetch({ ...options, path: "/v1/local/live/generate" });
+}
+
+/** Claude/Gemini via Vertex: the VM bridge holds ADC, so no API key is needed. */
+async function vertexBridgeFetch(options: {
+  path: string;
   model: string;
   body: DynamicRecord;
   bindings: ProviderBindings;
@@ -426,7 +446,7 @@ async function vertexGeminiFetch(options: {
   }
   const port = Number(bridge.port || "3101");
   const fetchImpl = options.bindings.fetchImpl ?? fetch;
-  const response = await fetchImpl(`http://127.0.0.1:${port}/v1/local/live/generate`, {
+  const response = await fetchImpl(`http://127.0.0.1:${port}${options.path}`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-workspace-secret": bridge.secret },
     body: JSON.stringify({ model: options.model, request: options.body }),

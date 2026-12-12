@@ -42,4 +42,39 @@ describe("provider tool loop", () => {
     expect(text).toBe("Bolt is ready.");
     expect(calls).toBe(2);
   });
+
+  it("runs Claude through the Vertex bridge when no API key is saved", async () => {
+    const seen: { url: string; secret: string | null; model?: string }[] = [];
+    const fetchImpl = async (url: string | URL, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      seen.push({
+        url: String(url),
+        secret: headers.get("x-workspace-secret"),
+        ...(typeof init?.body === "string" ? { model: JSON.parse(init.body).model } : {}),
+      });
+      return new Response(JSON.stringify({ content: [{ type: "text", text: "Hello from Vertex." }] }), {
+        headers: { "content-type": "application/json" },
+      });
+    };
+    const text = await runToolLoop({
+      provider: "anthropic",
+      apiKey: "vertex",
+      model: "claude-sonnet-5-5",
+      instructions: "You are helpful.",
+      history: [],
+      userMessage: "Hi",
+      tools: [],
+      dispatch: async () => "",
+      bindings: {
+        endpoint: (fallback) => fallback,
+        vertexBridge: () => ({ port: "3101", secret: "s3cret" }),
+        fetchImpl,
+      },
+    });
+    expect(text).toBe("Hello from Vertex.");
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.url).toBe("http://127.0.0.1:3101/v1/local/live/claude");
+    expect(seen[0]?.secret).toBe("s3cret");
+    expect(seen[0]?.model).toBe("claude-sonnet-5-5");
+  });
 });

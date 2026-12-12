@@ -343,6 +343,42 @@ async function generateText(model, requestBody) {
   return body;
 }
 
+// Claude (Anthropic) on Vertex AI — no Anthropic API key needed, billed through the GCP project.
+// auth-api sends a standard Anthropic Messages body; we add anthropic_version and call rawPredict.
+// Vertex model ids look like "claude-sonnet-4-5@20250929"; friendly aliases map via VERTEX_CLAUDE_MODELS (JSON).
+const CLAUDE_LOCATION = (process.env.VERTEX_CLAUDE_LOCATION || "global").trim();
+let claudeAliases = {};
+try {
+  claudeAliases = JSON.parse(process.env.VERTEX_CLAUDE_MODELS || "{}");
+} catch {
+  claudeAliases = {};
+}
+async function generateClaude(model, requestBody) {
+  const project = await projectFromMetadata();
+  const token = await accessToken();
+  const vertexModel = claudeAliases[model] || model;
+  const url = `https://${vertexHost(CLAUDE_LOCATION)}/v1/projects/${project}/locations/${CLAUDE_LOCATION}/publishers/anthropic/models/${vertexModel}:rawPredict`;
+  const { model: _ignored, ...rest } = requestBody;
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ ...rest, anthropic_version: "vertex-2023-10-16" }),
+  });
+  const text = await response.text();
+  let body = null;
+  try {
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    body = null;
+  }
+  if (!response.ok) {
+    const message = body?.error?.message || text.slice(0, 400) || `Vertex Claude HTTP ${response.status}`;
+    throw new Error(message);
+  }
+  if (!body || typeof body !== "object") throw new Error("Vertex Claude returned an empty response.");
+  return body;
+}
+
 // Speech (Gemini TTS) and video (Veo) on Vertex. Defaults are the top-tier models on Vertex AI.
 const TTS_MODEL = (process.env.VERTEX_TTS_MODEL || "gemini-2.5-pro-tts").trim();
 const TTS_LOCATION = (process.env.VERTEX_TTS_LOCATION || "us-central1").trim();
@@ -569,6 +605,29 @@ const server = http.createServer(async (req, res) => {
       json(res, 200, result);
     } catch (error) {
       json(res, 502, { error: error?.message || "Vertex text generation failed." });
+    }
+    return;
+  }
+  if (req.method === "POST" && (req.url === "/v1/local/live/claude" || req.url?.startsWith("/v1/local/live/claude?"))) {
+    const headerSecret = String(req.headers["x-workspace-secret"] || "");
+    if (!SECRET || headerSecret !== SECRET) {
+      json(res, 401, { error: "Unauthorized." });
+      return;
+    }
+    try {
+      const body = await readJsonBody(req, 2_000_000);
+      const model = typeof body?.model === "string" ? body.model.trim() : "";
+      if (!/^claude-[a-z0-9.@-]+$/i.test(model)) {
+        json(res, 400, { error: "Choose a valid Claude model." });
+        return;
+      }
+      if (!body?.request || typeof body.request !== "object") {
+        json(res, 400, { error: "Missing Claude request body." });
+        return;
+      }
+      json(res, 200, await generateClaude(model, body.request));
+    } catch (error) {
+      json(res, 502, { error: error?.message || "Vertex Claude generation failed." });
     }
     return;
   }

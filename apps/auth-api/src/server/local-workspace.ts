@@ -178,6 +178,8 @@ interface GroupRow {
   name: string;
   created_at: number;
   updated_at: number;
+  user_id?: string;
+  scope?: string;
 }
 interface TaskRow {
   id: string;
@@ -498,11 +500,20 @@ function publicMcp(row: McpRow, agentIds: string[]) {
   };
 }
 
+// Central key shared by everyone who has no key of their own (row id is not a real user id).
+const SHARED_SETTINGS_USER_ID = "__shared__";
+
 async function loadSettings(database: D1Database, userId: string): Promise<SettingsRow | null> {
-  return queryFirst<SettingsRow>(
+  const own = await queryFirst<SettingsRow>(
     database,
     "SELECT provider, key_ciphertext, key_iv, key_last4, model FROM local_workspace_settings WHERE user_id = ?",
     userId,
+  );
+  if (own) return own;
+  return queryFirst<SettingsRow>(
+    database,
+    "SELECT provider, key_ciphertext, key_iv, key_last4, model FROM local_workspace_settings WHERE user_id = ?",
+    SHARED_SETTINGS_USER_ID,
   );
 }
 
@@ -525,6 +536,20 @@ async function loadProviderKey(
       key_ciphertext: settings.key_ciphertext,
       key_iv: settings.key_iv,
       key_last4: settings.key_last4,
+    };
+  }
+  const shared = await queryFirst<SettingsRow>(
+    database,
+    "SELECT provider, key_ciphertext, key_iv, key_last4, model FROM local_workspace_settings WHERE user_id = ? AND provider = ?",
+    SHARED_SETTINGS_USER_ID,
+    provider,
+  );
+  if (shared) {
+    return {
+      provider: shared.provider,
+      key_ciphertext: shared.key_ciphertext,
+      key_iv: shared.key_iv,
+      key_last4: shared.key_last4,
     };
   }
   return null;
@@ -663,6 +688,25 @@ async function seedCentralWorkspace(database: D1Database, userId: string): Promi
       DEFAULT_AVATAR,
     );
   }
+  const sharedGroup = await queryFirst<{ id: string }>(
+    database,
+    "SELECT id FROM local_workspace_groups WHERE scope = 'shared' LIMIT 1",
+  );
+  if (!sharedGroup) {
+    const members = await queryAll<{ id: string }>(
+      database,
+      "SELECT id FROM local_workspace_agents WHERE scope = 'shared' ORDER BY created_at ASC",
+    );
+    if (members.length >= 2) {
+      const created = await insertGroup(
+        database,
+        userId,
+        "กลุ่มกลาง",
+        members.map((member) => member.id),
+      );
+      await queryRun(database, "UPDATE local_workspace_groups SET scope = 'shared' WHERE id = ?", created.row.id);
+    }
+  }
   const sharedWorkflow = await queryFirst<{ id: string }>(
     database,
     "SELECT id FROM local_workspace_workflows WHERE COALESCE(scope, 'personal') = 'shared' LIMIT 1",
@@ -735,10 +779,15 @@ async function requireOwnedConversation(
 async function requireOwnedGroup(database: D1Database, userId: string, groupId: string): Promise<GroupRow | null> {
   return queryFirst<GroupRow>(
     database,
-    "SELECT id, name, created_at, updated_at FROM local_workspace_groups WHERE id = ? AND user_id = ?",
+    "SELECT id, name, created_at, updated_at, user_id, scope FROM local_workspace_groups WHERE id = ? AND (user_id = ? OR scope = 'shared')",
     groupId,
     userId,
   );
+}
+
+/** Shared (central) groups can only be changed by their creator or a workspace admin. */
+function canEditGroup(isAdmin: boolean, userId: string, group: GroupRow): boolean {
+  return group.scope !== "shared" || isAdmin || group.user_id === userId;
 }
 
 async function groupMemberIds(database: D1Database, groupId: string): Promise<string[]> {
@@ -1504,6 +1553,7 @@ function createToolContext(options: {
     async addToGroup(input) {
       const group = await requireOwnedGroup(database, userId, input.groupId);
       if (!group) throw new Error("The group was not found.");
+      if (!canEditGroup(isAdmin, userId, group)) throw new Error("Only an admin can change a shared group.");
       const now = Date.now();
       for (const agentId of input.agentIds) {
         const agent = await requireVisibleAgent(database, userId, agentId);
@@ -2031,6 +2081,11 @@ export const handleLocalWorkspace: (
     });
   }
 
+  // Reverse-proxy gate for the in-app code editor (Caddy forward_auth): 204 for admins, 403 otherwise.
+  if (path === "v1/local/code-access" && request.method === "GET") {
+    return isAdmin ? new Response(null, { status: 204 }) : failure(403, "forbidden", "Admins only.");
+  }
+
   if (path === "v1/local/live/status" && request.method === "GET") {
     return json({ enabled: true, provider: "vertex", model: "gemini-live-2.5-flash-native-audio" });
   }
@@ -2107,11 +2162,13 @@ export const handleLocalWorkspace: (
       });
     }
     const keyed = yield* Effect.tryPromise(() => loadProviderKey(database, userId, body.provider));
-    if (!keyed && !existing && body.provider !== "gemini") return failure(400, "invalid_key", "Enter an API key.");
+    // Gemini, Claude and Ollama can run without a stored key (Vertex ADC / local), so only the others need one.
+    const keyless = body.provider === "gemini" || body.provider === "anthropic" || body.provider === "ollama";
+    if (!keyed && !existing && !keyless) return failure(400, "invalid_key", "Enter an API key.");
     if (!keyed) {
       // Ollama never needs a stored cloud key — seal a local placeholder and continue.
-      // Gemini without a saved key runs through Vertex on this server (ADC), so use the Vertex sentinel.
-      if (body.provider === "ollama" || body.provider === "gemini") {
+      // Gemini and Claude without a saved key run through Vertex on this server (ADC), so use the Vertex sentinel.
+      if (body.provider === "ollama" || body.provider === "gemini" || body.provider === "anthropic") {
         const placeholder = body.provider === "ollama" ? "ollama-local" : VERTEX_GEMINI_KEY;
         const sealed = yield* Effect.tryPromise(() => encryptApiKey(secret, placeholder));
         const suffix = last4(placeholder);
@@ -2303,7 +2360,7 @@ export const handleLocalWorkspace: (
     const rows = yield* Effect.tryPromise(() =>
       queryAll<GroupRow>(
         database,
-        "SELECT id, name, created_at, updated_at FROM local_workspace_groups WHERE user_id = ? ORDER BY updated_at DESC",
+        "SELECT id, name, created_at, updated_at FROM local_workspace_groups WHERE user_id = ? OR scope = 'shared' ORDER BY updated_at DESC",
         userId,
       ),
     );
@@ -2339,6 +2396,9 @@ export const handleLocalWorkspace: (
       const agentIds = yield* Effect.tryPromise(() => groupMemberIds(database, group.id));
       return json({ group: publicGroup(group, agentIds) });
     }
+    if (!canEditGroup(isAdmin, userId, group)) {
+      return failure(403, "forbidden", "Only an admin can change a shared group.");
+    }
     if (request.method === "PATCH") {
       const body = yield* readJsonObject(request);
       const name = body.name === undefined ? group.name : trimName(body.name);
@@ -2356,11 +2416,10 @@ export const handleLocalWorkspace: (
       yield* Effect.tryPromise(async () => {
         await queryRun(
           database,
-          "UPDATE local_workspace_groups SET name = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+          "UPDATE local_workspace_groups SET name = ?, updated_at = ? WHERE id = ?",
           name,
           now,
           group.id,
-          userId,
         );
         if (body.agentIds !== undefined || body.agent_ids !== undefined) {
           await queryRun(database, "DELETE FROM local_workspace_group_members WHERE group_id = ?", group.id);
@@ -2379,23 +2438,27 @@ export const handleLocalWorkspace: (
     }
     if (request.method === "DELETE") {
       yield* Effect.tryPromise(async () => {
+        // A shared group has chats for every user; deleting it removes them all.
+        const everyone = group.scope === "shared";
         const conversations = await queryAll<{ id: string }>(
           database,
-          "SELECT id FROM local_workspace_conversations WHERE user_id = ? AND group_id = ?",
-          userId,
-          group.id,
+          everyone
+            ? "SELECT id FROM local_workspace_conversations WHERE group_id = ?"
+            : "SELECT id FROM local_workspace_conversations WHERE user_id = ? AND group_id = ?",
+          ...(everyone ? [group.id] : [userId, group.id]),
         );
         for (const conversation of conversations) {
           await queryRun(database, "DELETE FROM local_workspace_messages WHERE conversation_id = ?", conversation.id);
         }
         await queryRun(
           database,
-          "DELETE FROM local_workspace_conversations WHERE user_id = ? AND group_id = ?",
-          userId,
-          group.id,
+          everyone
+            ? "DELETE FROM local_workspace_conversations WHERE group_id = ?"
+            : "DELETE FROM local_workspace_conversations WHERE user_id = ? AND group_id = ?",
+          ...(everyone ? [group.id] : [userId, group.id]),
         );
         await queryRun(database, "DELETE FROM local_workspace_group_members WHERE group_id = ?", group.id);
-        await queryRun(database, "DELETE FROM local_workspace_groups WHERE id = ? AND user_id = ?", group.id, userId);
+        await queryRun(database, "DELETE FROM local_workspace_groups WHERE id = ?", group.id);
       });
       return json({ deleted: true });
     }
