@@ -89,15 +89,23 @@ function MessageContent(props: { content: string }) {
         if (part.kind === "file") {
           return (
             <a class="lw-bubble-file" href={part.src} download={part.alt}>
-              Download {part.alt}
+              {part.alt}
             </a>
           );
         }
         if (part.kind === "audio") {
-          return <audio class="lw-bubble-media" controls preload="none" src={part.src} aria-label={part.alt} />;
+          return (
+            <audio class="lw-bubble-media" controls preload="none" src={part.src} aria-label={part.alt}>
+              <track kind="captions" />
+            </audio>
+          );
         }
         if (part.kind === "video") {
-          return <video class="lw-bubble-media" controls preload="metadata" src={part.src} aria-label={part.alt} />;
+          return (
+            <video class="lw-bubble-media" controls preload="metadata" src={part.src} aria-label={part.alt}>
+              <track kind="captions" />
+            </video>
+          );
         }
         return <img class="lw-bubble-image" src={part.src} alt={part.alt} loading="lazy" />;
       }}
@@ -146,6 +154,10 @@ interface Copy {
   flameColor: string;
   silhouette: string;
   instructions: string;
+  agentModel: string;
+  agentModelDefault: string;
+  agentModelId: string;
+  agentModelSavedToast: string;
   create: string;
   createdToast: string;
   groupCreatedToast: string;
@@ -247,6 +259,10 @@ const COPY: Record<"en" | "th", Copy> = {
     flameColor: "Flame color",
     silhouette: "Silhouette",
     instructions: "Instructions (optional)",
+    agentModel: "AI model for this agent",
+    agentModelDefault: "Account default",
+    agentModelId: "Model id (optional)",
+    agentModelSavedToast: "This agent's model updated",
     create: "Create",
     createdToast: "Agent created",
     groupCreatedToast: "Group created",
@@ -346,6 +362,10 @@ const COPY: Record<"en" | "th", Copy> = {
     flameColor: "สีเปลวไฟ",
     silhouette: "เงาร่าง",
     instructions: "คำสั่ง (ไม่บังคับ)",
+    agentModel: "โมเดล AI ของเอเจนต์นี้",
+    agentModelDefault: "ตามค่าเริ่มต้นของบัญชี",
+    agentModelId: "ชื่อโมเดล (ไม่บังคับ)",
+    agentModelSavedToast: "เปลี่ยนโมเดลของเอเจนต์นี้แล้ว",
     create: "สร้าง",
     createdToast: "สร้างเอเจนต์แล้ว",
     groupCreatedToast: "สร้างกลุ่มแล้ว",
@@ -405,6 +425,8 @@ const COPY: Record<"en" | "th", Copy> = {
 };
 
 const PROVIDERS: LocalProvider[] = ["anthropic", "gemini", "openai", "ollama"];
+type AgentProviderChoice = "default" | LocalProvider;
+const AGENT_PROVIDER_CHOICES: AgentProviderChoice[] = ["default", ...PROVIDERS];
 const PROVIDER_LABELS: Record<LocalProvider, string> = {
   anthropic: "Anthropic",
   openai: "OpenAI",
@@ -506,6 +528,8 @@ export function LocalWorkspace(props: {
   const [newShape, setNewShape] = createSignal<FlameShape>(DEFAULT_AGENT_LOOK.shape);
   const [newInstructions, setNewInstructions] = createSignal("");
   const [newScope, setNewScope] = createSignal<AgentScope>("personal");
+  const [newProvider, setNewProvider] = createSignal<AgentProviderChoice>("default");
+  const [newModel, setNewModel] = createSignal("");
   const [groupName, setGroupName] = createSignal("");
   const [groupMembers, setGroupMembers] = createSignal<string[]>([]);
   const [mcpName, setMcpName] = createSignal("");
@@ -761,16 +785,41 @@ export function LocalWorkspace(props: {
     setNewShape(DEFAULT_AGENT_LOOK.shape);
     setNewInstructions("");
     setNewScope("personal");
+    setNewProvider("default");
+    setNewModel("");
+  }
+
+  const providerChoiceLabel = (choice: AgentProviderChoice) =>
+    choice === "default" ? text().agentModelDefault : PROVIDER_LABELS[choice];
+
+  // Each agent keeps its own provider/model, so changing one agent never touches the others.
+  async function setAgentProvider(agent: LocalAgent, choice: AgentProviderChoice) {
+    const next = choice === "default" ? null : choice;
+    if ((agent.provider ?? null) === next) return;
+    setBusy(true);
+    try {
+      const result = await api.updateAgent(agent.id, { provider: next, model: null });
+      setAgents((current) => current.map((item) => (item.id === agent.id ? result.agent : item)));
+      toast.success(text().agentModelSavedToast);
+    } catch (error) {
+      report(error);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function createAgent() {
     setBusy(true);
     try {
+      const choice = newProvider();
       const result = await api.createAgent({
         name: newName().trim() || text().defaultName,
         avatar: encodeAgentLook(newLook()),
         instructions: newInstructions(),
         scope: isAdmin() ? newScope() : "personal",
+        ...(choice === "default"
+          ? {}
+          : { provider: choice, ...(newModel().trim() ? { model: newModel().trim() } : {}) }),
       });
       setAgents((current) => [result.agent, ...current]);
       resetCreateForm();
@@ -1112,6 +1161,29 @@ export function LocalWorkspace(props: {
             <Show when={selectedAgent() && !selectedGroup()}>
               <p class="lw-note">{selectedAgent()?.scope === "shared" ? text().shared : text().personal}</p>
             </Show>
+            <Show when={!selectedGroup() && selectedAgent()}>
+              {(agent) => (
+                <Select<AgentProviderChoice>
+                  options={AGENT_PROVIDER_CHOICES}
+                  value={agent().provider ?? "default"}
+                  disallowEmptySelection={true}
+                  disabled={busy()}
+                  onChange={(option) => {
+                    if (option) void setAgentProvider(agent(), option);
+                  }}
+                  itemComponent={(item) => (
+                    <SelectItem item={item.item}>{providerChoiceLabel(item.item.rawValue)}</SelectItem>
+                  )}
+                >
+                  <SelectTrigger aria-label={text().agentModel}>
+                    <SelectValue<AgentProviderChoice>>
+                      {() => providerChoiceLabel(agent().provider ?? "default")}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent class="lw-select-content" />
+                </Select>
+              )}
+            </Show>
           </div>
           <div class="local-workspace-header-actions">
             <Show when={selectedAgent() || selectedGroup()}>
@@ -1289,6 +1361,29 @@ export function LocalWorkspace(props: {
                 <Field label={text().instructions}>
                   <Textarea value={newInstructions()} onValueChange={setNewInstructions} rows={3} />
                 </Field>
+                <Field label={text().agentModel}>
+                  <Select<AgentProviderChoice>
+                    options={AGENT_PROVIDER_CHOICES}
+                    value={newProvider()}
+                    disallowEmptySelection={true}
+                    onChange={(option) => {
+                      if (option) setNewProvider(option);
+                    }}
+                    itemComponent={(item) => (
+                      <SelectItem item={item.item}>{providerChoiceLabel(item.item.rawValue)}</SelectItem>
+                    )}
+                  >
+                    <SelectTrigger aria-label={text().agentModel}>
+                      <SelectValue<AgentProviderChoice>>{() => providerChoiceLabel(newProvider())}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent class="lw-select-content" />
+                  </Select>
+                </Field>
+                <Show when={newProvider() !== "default"}>
+                  <Field label={text().agentModelId}>
+                    <Input value={newModel()} onValueChange={setNewModel} />
+                  </Field>
+                </Show>
                 <div class="lw-dialog-actions">
                   <Button variant="outline" onClick={() => setCreateOpen(false)}>
                     {text().cancel}

@@ -73,6 +73,9 @@ export interface LocalAgent {
   instructions: string;
   title: string;
   scope: AgentScope;
+  /** This agent's own AI provider/model; null = follows the account default. */
+  provider?: LocalProvider | null;
+  model?: string | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -202,7 +205,7 @@ export function createLocalWorkspaceApi(accountFetch: typeof fetch) {
     liveStatus: () =>
       request("v1/local/live/status", {}, (value) => {
         const data = record(value);
-        if (!data || data.enabled !== true) return null;
+        if (data?.enabled !== true) return null;
         return {
           enabled: true as const,
           provider: isString(data.provider) ? data.provider : "vertex",
@@ -271,6 +274,8 @@ export function createLocalWorkspaceApi(accountFetch: typeof fetch) {
       instructions?: string;
       title?: string;
       scope?: AgentScope;
+      provider?: LocalProvider | null;
+      model?: string | null;
     }) =>
       request("v1/local/agents", { method: "POST", body: JSON.stringify(input) }, (value) => {
         const agent = readAgent(record(value)?.agent);
@@ -285,6 +290,8 @@ export function createLocalWorkspaceApi(accountFetch: typeof fetch) {
         instructions?: string;
         title?: string;
         scope?: AgentScope;
+        provider?: LocalProvider | null;
+        model?: string | null;
       },
     ) =>
       request(
@@ -625,6 +632,8 @@ function readAgent(value: unknown): LocalAgent | null {
     instructions: data.instructions,
     title: isString(data.title) ? data.title : "",
     scope: isScope(data.scope) ? data.scope : "personal",
+    provider: isLocalProvider(data.provider) ? data.provider : null,
+    model: isString(data.model) ? data.model : null,
     createdAt: data.createdAt,
     updatedAt: data.updatedAt,
   };

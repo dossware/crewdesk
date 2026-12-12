@@ -24,6 +24,9 @@ export interface PublicAgent {
   instructions: string;
   title: string;
   scope: AgentScope;
+  /** Per-agent AI provider/model; null = follow the account default. */
+  provider?: string | null;
+  model?: string | null;
   createdAt: number;
   updatedAt: number;
 }

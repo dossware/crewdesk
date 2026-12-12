@@ -114,7 +114,8 @@ const MEMORY_MAX = 4000;
 const MESSAGE_MAX = 32_000;
 const KEY_MIN = 8;
 const KEY_MAX = 512;
-const AGENT_COLUMNS = "id, user_id, name, avatar, avatar_url, instructions, title, scope, created_at, updated_at";
+const AGENT_COLUMNS =
+  "id, user_id, name, avatar, avatar_url, instructions, title, scope, provider, model, created_at, updated_at";
 const CONVERSATION_COLUMNS = "id, agent_id, group_id, turn_agent_id, title, created_at, updated_at";
 const MESSAGE_COLUMNS = "id, role, content, agent_id, created_at";
 
@@ -154,6 +155,8 @@ interface AgentRow {
   instructions: string;
   title: string;
   scope: AgentScope;
+  provider: string | null;
+  model: string | null;
   created_at: number;
   updated_at: number;
 }
@@ -197,7 +200,7 @@ interface TaskRow {
   updated_at: number;
 }
 /** File extension for a generated or captured media type (used in the Library file name). */
-function mediaExtension(mimeType: string): string {
+function mediaExtension(mimeType: string): "jpg" | "png" | "wav" | "mp3" | "ogg" | "webm" | "mp4" | "pdf" | "bin" {
   if (mimeType.includes("jpeg") || mimeType.includes("jpg")) return "jpg";
   if (mimeType.includes("png")) return "png";
   if (mimeType.includes("wav")) return "wav";
@@ -326,10 +329,10 @@ function encryptionSecret(bindings: Partial<WorkerBindings>): string | null {
   return secret.length >= 16 ? secret : null;
 }
 
-function unwrapProviderFailure(error: unknown): unknown {
+function unwrapProviderFailure(error: unknown): Error {
   if (error instanceof ProviderError) return error;
   if (error instanceof Error && error.cause !== undefined) return unwrapProviderFailure(error.cause);
-  return error;
+  return error instanceof Error ? error : new Error("");
 }
 
 function providerEndpoint(bindings: Partial<WorkerBindings>, fallback: string): string {
@@ -356,7 +359,10 @@ function providerBindings(bindings: Partial<WorkerBindings>) {
 
 /** Library file I/O through the vertex-live bridge (real disk on the VM). */
 function libraryStore(bindings: Partial<WorkerBindings>): LibraryStore {
-  const call = async (op: "write" | "read" | "delete", payload: Record<string, string>): Promise<unknown> => {
+  const call = async (
+    op: "write" | "read" | "delete",
+    payload: { key: string; data?: string },
+  ): Promise<DynamicRecord | null> => {
     const secret = encryptionSecret(bindings);
     if (!secret) throw new Error("The Library is not configured on this server.");
     const port = bindings.VERTEX_LIVE_PORT?.trim() || "3101";
@@ -377,7 +383,7 @@ function libraryStore(bindings: Partial<WorkerBindings>): LibraryStore {
       if (response.status === 404 && op === "read") throw new Error("The file was not found.");
       throw new Error(isDynamicRecord(body) && isString(body.error) ? body.error : `Library ${op} failed.`);
     }
-    return body;
+    return isDynamicRecord(body) ? body : null;
   };
   return {
     async write(storageKey, bytes) {
@@ -403,9 +409,56 @@ function publicAgent(row: AgentRow): PublicAgent {
     instructions: row.instructions,
     title: row.title ?? "",
     scope: isAgentScope(row.scope) ? row.scope : "personal",
+    provider: isLocalProvider(row.provider) ? row.provider : null,
+    model: row.model ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+/** Parses an optional per-agent provider/model from a request body. undefined = not provided. */
+function parseAgentModel(body: DynamicRecord): { provider?: LocalProvider | null; model?: string | null } | null {
+  const out: { provider?: LocalProvider | null; model?: string | null } = {};
+  if (body.provider !== undefined) {
+    if (body.provider === null || body.provider === "") out.provider = null;
+    else if (isLocalProvider(body.provider)) out.provider = body.provider;
+    else return null;
+  }
+  if (body.model !== undefined) {
+    if (body.model === null || body.model === "") out.model = null;
+    else if (isString(body.model) && body.model.trim().length <= 120) out.model = body.model.trim();
+    else return null;
+  }
+  return out;
+}
+
+type AgentRuntime =
+  | { ok: true; provider: LocalProvider; apiKey: string; model: string | null }
+  | { ok: false; message: string };
+
+/**
+ * Which provider/key/model one agent runs on: its own choice if set, otherwise the account default.
+ * Gemini/Claude without a saved key use Vertex on this server, Ollama needs no key.
+ */
+async function resolveAgentRuntime(
+  database: D1Database,
+  secret: string,
+  userId: string,
+  agent: Pick<AgentRow, "provider" | "model"> | null,
+  fallback: { provider: LocalProvider; apiKey: string; model: string | null },
+): Promise<AgentRuntime> {
+  const wanted = agent && isLocalProvider(agent.provider) ? agent.provider : null;
+  if (!wanted) return { ok: true, ...fallback };
+  if (wanted === fallback.provider) return { ok: true, ...fallback, model: agent?.model ?? fallback.model };
+  const keyed = await loadProviderKey(database, userId, wanted);
+  let apiKey: string | null = null;
+  if (keyed) apiKey = await decryptApiKey(secret, keyed.key_ciphertext, keyed.key_iv).catch(() => null);
+  if (!apiKey) {
+    if (wanted === "ollama") apiKey = "ollama-local";
+    else if (wanted === "gemini" || wanted === "anthropic") apiKey = VERTEX_GEMINI_KEY;
+  }
+  if (!apiKey) return { ok: false, message: `Add a ${wanted} API key in Settings first (this agent uses ${wanted}).` };
+  return { ok: true, provider: wanted, apiKey, model: agent?.model ?? null };
 }
 
 function publicConversation(row: ConversationRow) {
@@ -818,6 +871,8 @@ async function insertAgent(
     instructions: string;
     title?: string;
     scope: AgentScope;
+    provider?: LocalProvider | null;
+    model?: string | null;
   },
 ): Promise<AgentRow> {
   const now = Date.now();
@@ -830,12 +885,14 @@ async function insertAgent(
     instructions: input.instructions,
     title: input.title ?? "",
     scope: input.scope,
+    provider: input.provider ?? null,
+    model: input.model ?? null,
     created_at: now,
     updated_at: now,
   };
   await queryRun(
     database,
-    "INSERT INTO local_workspace_agents (id, user_id, name, avatar, avatar_url, instructions, title, scope, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO local_workspace_agents (id, user_id, name, avatar, avatar_url, instructions, title, scope, provider, model, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     row.id,
     row.user_id,
     row.name,
@@ -844,6 +901,8 @@ async function insertAgent(
     row.instructions,
     row.title,
     row.scope,
+    row.provider,
+    row.model,
     row.created_at,
     row.updated_at,
   );
@@ -1526,10 +1585,16 @@ function createToolContext(options: {
       });
       nested.callMcpTool = mcp.call;
       const instructions = await buildInstructions(database, userId, row, message);
-      return runToolLoop({
+      const runtime = await resolveAgentRuntime(database, secret, userId, row, {
         provider: options.provider,
         apiKey: options.apiKey,
-        model: options.model,
+        model: options.model ?? null,
+      });
+      if (!runtime.ok) throw new Error(runtime.message);
+      return runToolLoop({
+        provider: runtime.provider,
+        apiKey: runtime.apiKey,
+        model: runtime.model,
         instructions,
         history: [],
         userMessage: from ? `${from.name} asked you: ${message}` : message,
@@ -1806,8 +1871,10 @@ function createToolContext(options: {
     },
     async generateImage(input) {
       const stage = (label: string, error: unknown): never => {
-        const err = error as { message?: string; code?: string } | undefined;
-        throw new Error(`[${label}] ${err?.code ? `${err.code} ` : ""}${err?.message ?? String(error)}`);
+        const err = isDynamicRecord(error) ? error : null;
+        const code = err && isString(err.code) && err.code ? `${err.code} ` : "";
+        const message = err && isString(err.message) ? err.message : String(error);
+        throw new Error(`[${label}] ${code}${message}`);
       };
       const image = await generateVertexImage(input.prompt, {
         workspaceKeySecret: encryptionSecret(bindings) ?? undefined,
@@ -1901,14 +1968,21 @@ function jobHooksFor(
       if (!settings || !isLocalProvider(settings.provider))
         throw new Error("Add an API key in Settings before running a task.");
       const agent = task.agentId ? await requireVisibleAgent(database, userId, task.agentId) : null;
-      const apiKey = await decryptApiKey(secret, settings.key_ciphertext, settings.key_iv);
+      const defaultKey = await decryptApiKey(secret, settings.key_ciphertext, settings.key_iv);
+      const runtime = await resolveAgentRuntime(database, secret, userId, agent, {
+        provider: settings.provider,
+        apiKey: defaultKey,
+        model: settings.model,
+      });
+      if (!runtime.ok) throw new Error(runtime.message);
+      const apiKey = runtime.apiKey;
       const instructions = agent
         ? await buildInstructions(database, userId, agent, task.prompt)
         : "You are a background workspace agent.";
       return runToolLoop({
-        provider: settings.provider,
+        provider: runtime.provider,
         apiKey,
-        model: settings.model,
+        model: runtime.model,
         instructions,
         history: [],
         userMessage: taskStepPrompt(task),
@@ -1924,8 +1998,9 @@ function jobHooksFor(
             conversationId: task.conversationId ?? undefined,
             currentAgentId: agent.id,
             askDepth: 0,
-            provider: isLocalProvider(settings.provider) ? settings.provider : undefined,
+            provider: runtime.provider,
             apiKey,
+            model: runtime.model,
             scheduleTask: () => undefined,
           });
           return (await dispatchWorkspaceTool(call, ctx)).text;
@@ -2268,8 +2343,10 @@ export const handleLocalWorkspace: (
     if (instructions === null) return failure(400, "invalid_instructions", "The instructions are too long.");
     if (title === null) return failure(400, "invalid_title", "The role is too long.");
     const scope = requestedScope(body.scope, isAdmin);
+    const agentModel = parseAgentModel(body);
+    if (!agentModel) return failure(400, "invalid_model", "Choose a valid provider and model.");
     const row = yield* Effect.tryPromise(() =>
-      insertAgent(database, userId, { name, avatar, instructions, title, scope }),
+      insertAgent(database, userId, { name, avatar, instructions, title, scope, ...agentModel }),
     );
     return json({ agent: publicAgent(row) }, 201);
   }
@@ -2305,17 +2382,25 @@ export const handleLocalWorkspace: (
       if (body.scope !== undefined) {
         scope = requestedScope(body.scope, isAdmin);
       }
+      const agentModel = parseAgentModel(body);
+      if (!agentModel) return failure(400, "invalid_model", "Choose a valid provider and model.");
+      const provider = agentModel.provider === undefined ? agent.provider : agentModel.provider;
+      // Changing provider without naming a model resets to that provider's default.
+      const model =
+        agentModel.model !== undefined ? agentModel.model : agentModel.provider !== undefined ? null : agent.model;
       const now = Date.now();
       yield* Effect.tryPromise(() =>
         queryRun(
           database,
-          "UPDATE local_workspace_agents SET name = ?, avatar = ?, avatar_url = ?, instructions = ?, title = ?, scope = ?, updated_at = ? WHERE id = ?",
+          "UPDATE local_workspace_agents SET name = ?, avatar = ?, avatar_url = ?, instructions = ?, title = ?, scope = ?, provider = ?, model = ?, updated_at = ? WHERE id = ?",
           name,
           avatar,
           avatarUrl,
           instructions,
           title,
           scope,
+          provider,
+          model,
           now,
           agent.id,
         ),
@@ -2329,6 +2414,8 @@ export const handleLocalWorkspace: (
           instructions,
           title,
           scope,
+          provider,
+          model,
           updated_at: now,
         }),
       });
@@ -2581,6 +2668,11 @@ export const handleLocalWorkspace: (
     const provider = settings.provider;
     if (!isLocalProvider(provider)) return failure(400, "missing_key", "Add an API key in Settings before you chat.");
     for (const agent of replyAgents) {
+      // Each agent can run on its own provider/model; otherwise it follows the account default.
+      const runtime = yield* Effect.tryPromise(() =>
+        resolveAgentRuntime(database, secret, userId, agent, { provider, apiKey, model: settings.model }),
+      );
+      if (!runtime.ok) return failure(400, "missing_key", runtime.message);
       const mcp = yield* Effect.tryPromise(() => mcpToolsForAgent(database, userId, agent.id));
       const tools: ToolDefinition[] = [...WORKSPACE_TOOLS, ...mcp.tools];
       const ctx = createToolContext({
@@ -2592,9 +2684,9 @@ export const handleLocalWorkspace: (
         conversationId: conversation.id,
         currentAgentId: agent.id,
         askDepth: 0,
-        provider,
-        apiKey,
-        model: settings.model,
+        provider: runtime.provider,
+        apiKey: runtime.apiKey,
+        model: runtime.model,
         scheduleTask,
       });
       ctx.callMcpTool = mcp.call;
@@ -2625,9 +2717,9 @@ export const handleLocalWorkspace: (
               return drawn.text;
             }
             return runToolLoop({
-              provider,
-              apiKey,
-              model: settings.model,
+              provider: runtime.provider,
+              apiKey: runtime.apiKey,
+              model: runtime.model,
               instructions,
               history: historyItems,
               userMessage: modelMessage,
@@ -3459,9 +3551,17 @@ export const handleLocalWorkspace: (
           const instructions = await buildInstructions(database, userId, agent, prompt);
           // OCR models always run through Ollama; other steps use the saved provider.
           const wantsOcr = Boolean(model && /ocr/i.test(model));
-          const provider = wantsOcr ? "ollama" : settings.provider;
+          const defaultKey = await decryptApiKey(secret, settings.key_ciphertext, settings.key_iv);
+          // The agent's own provider/model applies unless the step asks for OCR.
+          const agentRuntime = await resolveAgentRuntime(database, secret, userId, agent, {
+            provider: settings.provider,
+            apiKey: defaultKey,
+            model: settings.model,
+          });
+          if (!agentRuntime.ok) throw new Error(agentRuntime.message);
+          const provider = wantsOcr ? "ollama" : agentRuntime.provider;
           const keyed =
-            provider === settings.provider
+            provider === agentRuntime.provider
               ? settings
               : ((await loadProviderKey(database, userId, provider)) ?? settings);
           const apiKey =
@@ -3469,7 +3569,7 @@ export const handleLocalWorkspace: (
               ? keyed
                 ? await decryptApiKey(secret, keyed.key_ciphertext, keyed.key_iv).catch(() => "ollama-local")
                 : "ollama-local"
-              : await decryptApiKey(secret, settings.key_ciphertext, settings.key_iv);
+              : agentRuntime.apiKey;
           // Workflow steps get the MCP tools bound to this agent plus the web, image, speech and PDF tools.
           // Chat-only tools (agents, groups, schedules, browser) stay out of workflow runs.
           const mcp = await mcpToolsForAgent(database, userId, agentId);
@@ -3483,13 +3583,13 @@ export const handleLocalWorkspace: (
             askDepth: 0,
             provider,
             apiKey,
-            model: settings.model,
+            model: agentRuntime.model,
             scheduleTask: () => undefined,
           });
           return runToolLoop({
             provider,
             apiKey,
-            model: model || settings.model,
+            model: model || agentRuntime.model,
             instructions,
             history: [],
             userMessage: prompt,

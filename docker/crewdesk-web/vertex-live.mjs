@@ -693,7 +693,7 @@ wss.on("connection", async (client, req) => {
       }
     });
   });
-  if (!startMsg || startMsg.type !== "start") {
+  if (startMsg?.type !== "start") {
     client.send(JSON.stringify({ type: "error", message: "Expected start message." }));
     client.close();
     return;
