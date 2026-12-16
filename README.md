@@ -145,6 +145,17 @@ docker build -f apps/crewdesk-api/Dockerfile -t crewdesk .
 Running from source, SQLite, importing from the desktop app and tests:
 [docs/advanced.md](docs/advanced.md).
 
+### 6. Web workspace
+
+The web workspace is a browser page for teammates, tasks and channels. It uses this API.
+
+```bash
+bun run crewdesk:start
+bun run crewdesk:web
+```
+
+Open `http://127.0.0.1:5179`. Leave the server address empty. That uses this page. When `API_TOKEN` is set, paste the token and choose **Open workspace**. Details: [apps/crewdesk-web/README.md](apps/crewdesk-web/README.md).
+
 ## Desktop app from source
 
 Requirements: [Bun](https://bun.sh/) 1.4.2, Node.js 24 (the version in `.nvmrc`), and at least one

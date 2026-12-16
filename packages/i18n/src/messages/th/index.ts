@@ -9,6 +9,7 @@ import { messages as channel } from "./channel";
 import { messages as chat } from "./chat";
 import { messages as composer } from "./composer";
 import { messages as conversation } from "./conversation";
+import { messages as crewdeskWeb } from "./crewdeskWeb";
 import { messages as dialog } from "./dialog";
 import { messages as files } from "./files";
 import { messages as mcp } from "./mcp";
@@ -53,6 +54,7 @@ export const th = {
   ...chat,
   ...composer,
   ...conversation,
+  ...crewdeskWeb,
   ...channel,
   ...files,
   ...routine,

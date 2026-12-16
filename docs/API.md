@@ -158,3 +158,7 @@ Page through every agent:
 curl -s -H "$T" "$API/agents?limit=50"
 curl -s -H "$T" "$API/agents?limit=50&cursor=<next_cursor>"
 ```
+
+## Web workspace
+
+[`apps/crewdesk-web`](../apps/crewdesk-web/README.md) is a browser page for the same agents, tasks and channels. Start the API, run `bun run crewdesk:web`, and open `http://127.0.0.1:5179`. Leave the server address empty so the page calls `/api/v1` on that same address. Paste `API_TOKEN` when the API requires a token.
