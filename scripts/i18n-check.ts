@@ -16,6 +16,7 @@ const CODE_ROOTS = [
   "apps/mobile/src",
   "apps/auth-api/src",
   "apps/browser-extension/src",
+  "apps/crewdesk-web/src",
   "remote/api/src",
   "scripts",
 ];
