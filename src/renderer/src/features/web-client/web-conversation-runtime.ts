@@ -482,6 +482,10 @@ export function createWebConversationRuntime(
       onStreamTranscript: () => () => {},
     },
     openUrl: openWebLink,
+    get vertexLive() {
+      const fromRemote = (remote as { vertexLive?: ConversationRuntime["vertexLive"] }).vertexLive;
+      return fromRemote;
+    },
     get liveVoice() {
       if (!adminRequest || !onHostEvent || hasCapability?.(LIVE_VOICE_CAPABILITY) !== true || !webLiveVoice())
         return undefined;

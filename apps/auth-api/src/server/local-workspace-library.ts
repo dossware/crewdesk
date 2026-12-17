@@ -1,6 +1,31 @@
-import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import type { AgentScope } from "./local-workspace-access";
+
+/**
+ * Library bytes live on the VM disk. The worker runtime cannot write to disk (EPERM),
+ * so every read/write/delete goes through the vertex-live bridge (a real Node process).
+ */
+export interface LibraryStore {
+  write(storageKey: string, bytes: Uint8Array): Promise<void>;
+  read(storageKey: string): Promise<Uint8Array>;
+  remove(storageKey: string): Promise<void>;
+}
+
+export function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+export function base64ToBytes(value: string): Uint8Array {
+  const binary = atob(value);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) out[i] = binary.charCodeAt(i);
+  return out;
+}
 
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 export const MAX_LIBRARY_BYTES = 200 * 1024 * 1024;
@@ -52,27 +77,16 @@ export function quotaExceeded(usedBytes: number, incomingBytes: number, cap = MA
   return incomingBytes > MAX_FILE_BYTES || usedBytes + incomingBytes > cap;
 }
 
-export async function writeLibraryBytes(root: string, storageKey: string, bytes: Uint8Array): Promise<void> {
-  const path = libraryFilePath(root, storageKey);
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, bytes);
+export async function writeLibraryBytes(store: LibraryStore, storageKey: string, bytes: Uint8Array): Promise<void> {
+  await store.write(storageKey, bytes);
 }
 
-export async function readLibraryBytes(root: string, storageKey: string): Promise<Uint8Array> {
-  return new Uint8Array(await readFile(libraryFilePath(root, storageKey)));
+export async function readLibraryBytes(store: LibraryStore, storageKey: string): Promise<Uint8Array> {
+  return store.read(storageKey);
 }
 
-export async function deleteLibraryBytes(root: string, storageKey: string): Promise<void> {
-  try {
-    await unlink(libraryFilePath(root, storageKey));
-  } catch (error) {
-    if (isMissingFile(error)) return;
-    throw error;
-  }
-}
-
-function isMissingFile(error: unknown): boolean {
-  return Boolean(error && typeof error === "object" && "code" in error && error.code === "ENOENT");
+export async function deleteLibraryBytes(store: LibraryStore, storageKey: string): Promise<void> {
+  await store.remove(storageKey);
 }
 
 export function textToBytes(content: string): Uint8Array {

@@ -1,4 +1,4 @@
-import { AppLogo, type MobilePlatformLogoVariant, PlatformLogo } from "@openbot/brand";
+import { AppLogo, BRAND_PRODUCT_NAME, type MobilePlatformLogoVariant, PlatformLogo } from "@openbot/brand";
 import type { AppVariant } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import { Button } from "@openbot/ui";
@@ -7,7 +7,7 @@ import { IOS_APP_STORE_URL } from "@openbot/ui/features/mobile-app/ios-app-store
 import { useText } from "@openbot/ui/text";
 import { For } from "solid-js";
 
-const PRODUCT_NAME = "Agents";
+const PRODUCT_NAME = BRAND_PRODUCT_NAME;
 const STORAGE_KEY = "openbot.web.phoneBrowser";
 
 interface StoreLink {
@@ -42,8 +42,14 @@ export function WebPhoneAppScreen(props: { variant: AppVariant; onContinue: () =
     <main class="account-login-screen">
       <div class="account-login-shell">
         <header class="account-login-brand-lockup">
-          <AppLogo variant={props.variant} animation="blink" interactive class="account-login-logo" />
-          <span class="account-login-wordmark">{PRODUCT_NAME}</span>
+          <AppLogo
+            variant={props.variant}
+            animation="blink"
+            interactive
+            lockup
+            class="account-login-logo"
+          />
+          <span class="sr-only">{PRODUCT_NAME}</span>
         </header>
         <section class="account-login" aria-labelledby="web-phone-app-title">
           <h1 id="web-phone-app-title" class="account-login-title">

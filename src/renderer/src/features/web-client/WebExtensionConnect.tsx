@@ -1,4 +1,4 @@
-import { AppLogo } from "@openbot/brand";
+import { AppLogo, BRAND_PRODUCT_NAME } from "@openbot/brand";
 import type { AppVariant } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { Button } from "@openbot/ui";
@@ -13,7 +13,7 @@ import {
   rememberExtensionAllowed,
 } from "./web-extension-connect";
 
-const PRODUCT_NAME = "Agents";
+const PRODUCT_NAME = BRAND_PRODUCT_NAME;
 
 interface WebExtensionConnectProps {
   variant: AppVariant;
@@ -93,8 +93,14 @@ export function WebExtensionConnect(props: WebExtensionConnectProps) {
     <main class="account-login-screen">
       <div class="account-login-shell">
         <header class="account-login-brand-lockup">
-          <AppLogo variant={props.variant} animation="blink" interactive class="account-login-logo" />
-          <span class="account-login-wordmark">{PRODUCT_NAME}</span>
+          <AppLogo
+            variant={props.variant}
+            animation="blink"
+            interactive
+            lockup
+            class="account-login-logo"
+          />
+          <span class="sr-only">{PRODUCT_NAME}</span>
         </header>
         <section
           class="account-login"

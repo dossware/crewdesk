@@ -22,6 +22,7 @@ import {
 import { BillingError, type BillingService } from "./billing-service";
 import { cloudflareAccessAllows } from "./cloudflare-access";
 import { CompanySignInError, CompanySignInService } from "./company-sign-in";
+import { GoogleSignInService } from "./google-sign-in";
 import type { ContactMessageServices } from "./contact-message";
 import { type CreditMediaPayer, CreditMediaService } from "./credit-media-service";
 import { CustomServerOffers } from "./custom-server-offers";
@@ -134,6 +135,10 @@ export function requestCompanySignIn(): CompanySignInService {
       remote().changeMembership(actorUserId, { hostId, membershipId, revoke: true }).pipe(Effect.asVoid),
     joinServer: (hostId, userId, options) => remote().joinByCompanySignIn(hostId, userId, options),
   });
+}
+
+export function requestGoogleSignIn(): GoogleSignInService {
+  return new GoogleSignInService(requireWorkerBindings(env));
 }
 
 export function companySignInErrorResponse(error: unknown): Response {

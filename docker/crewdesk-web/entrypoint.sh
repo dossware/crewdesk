@@ -72,7 +72,9 @@ for name in PUBLIC_URL AUTH_EXPOSE_DEVELOPMENT_CODE EMAIL_SMTP_HOST EMAIL_SMTP_P
   REMOTE_TICKET_KEY_ID REMOTE_TICKET_PRIVATE_JWK REMOTE_TICKET_PUBLIC_JWKS REMOTE_SIGNAL_URL \
   REMOTE_AUTH_WEBHOOK_URL REMOTE_AUTH_WEBHOOK_SECRET SKILLS_ADMIN_TOKEN SITE_REPORT_HASH_SECRET \
   COMPANY_SIGN_IN_SECRET SERVER_CLAIMS_ADMIN_TOKEN WORKSPACE_KEY_SECRET \
-  WORKSPACE_PROVIDER_BASE_URL WORKSPACE_OWNER_EMAIL WORKSPACE_OWNER_USER_ID WORKSPACE_DATA_DIR; do
+  WORKSPACE_PROVIDER_BASE_URL WORKSPACE_OLLAMA_BASE_URL WORKSPACE_OWNER_EMAIL WORKSPACE_OWNER_USER_ID WORKSPACE_DATA_DIR \
+  VERTEX_LIVE_PORT BROWSER_BRIDGE_SECRET \
+  GOOGLE_OAUTH_CLIENT_ID GOOGLE_OAUTH_CLIENT_SECRET; do
   eval "value=\${$name:-}"
   [ -n "$value" ] || continue
   case $value in *"'"*) echo "[crewdesk-web] $name must not contain a single quote" >&2; exit 1 ;; esac
@@ -89,6 +91,19 @@ echo "[crewdesk-web] database migrations applied"
 # workerd does not run cron triggers by itself: call them as Cloudflare would (see cron.mjs).
 node "$APP_DIR/cron.mjs" "$PORT" &
 
-echo "[crewdesk-web] listening on $PUBLIC_URL (port $PORT)"
+# Vertex Gemini Live (call button) — uses GCE metadata ADC + WORKSPACE_KEY_SECRET tickets.
+export VERTEX_LIVE_PORT=${VERTEX_LIVE_PORT:-3101}
+export VERTEX_PROJECT=${VERTEX_PROJECT:-}
+export VERTEX_LIVE_LOCATION=${VERTEX_LIVE_LOCATION:-${VERTEX_LOCATION:-us-central1}}
+export VERTEX_LIVE_MODEL=${VERTEX_LIVE_MODEL:-gemini-live-2.5-flash-native-audio}
+export VERTEX_IMAGE_MODEL=${VERTEX_IMAGE_MODEL:-gemini-3-pro-image}
+export VERTEX_IMAGE_LOCATION=${VERTEX_IMAGE_LOCATION:-${VERTEX_LOCATION:-$VERTEX_LIVE_LOCATION}}
+export VERTEX_CREDENTIAL_FILE=${VERTEX_CREDENTIAL_FILE:-}
+if [ -n "${VERTEX_CREDENTIAL_FILE:-}" ]; then
+  export GOOGLE_APPLICATION_CREDENTIALS=$VERTEX_CREDENTIAL_FILE
+fi
+node "$APP_DIR/vertex-live.mjs" &
+
+echo "[crewdesk-web] listening on $PUBLIC_URL (port $PORT); vertex-live on $VERTEX_LIVE_PORT"
 exec "$WRANGLER" dev -c "$CONFIG" --local --ip 0.0.0.0 --port "$PORT" --persist-to "$DATA_DIR/state" \
   --test-scheduled --show-interactive-dev-session=false --log-level "${WRANGLER_LOG_LEVEL:-warn}"

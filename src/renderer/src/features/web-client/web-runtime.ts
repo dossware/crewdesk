@@ -371,6 +371,7 @@ interface WebOwnerTransfers {
 }
 
 export interface WebWorkspaceRuntime {
+  vertexLive?: { requestTicket: (agentId: string) => Promise<{ ticket: string; wsPath: string; agentName: string; system: string }> };
   admin?: WebAdminRuntime;
   hosts?: WebHostConnections;
   browser: BrowserViewRuntime;

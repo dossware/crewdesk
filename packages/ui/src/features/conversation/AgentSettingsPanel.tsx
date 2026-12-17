@@ -511,7 +511,10 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   onSettled(() => {
     const closeAvatarPicker = (event: PointerEvent) => {
       if (!draft.avatar.pickerOpen) return;
-      if (event.target instanceof Node && avatarPickerRoot?.contains(event.target)) return;
+      const target = event.target;
+      if (target instanceof Node && avatarPickerRoot?.contains(target)) return;
+      // FlameLookDialog is portaled outside avatarPickerRoot; keep it open while interacting.
+      if (target instanceof Element && target.closest(".flame-look-dialog")) return;
       setDraft((state) => {
         state.avatar.pickerOpen = false;
       });
@@ -1284,7 +1287,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                           })
                         }
                       >
-                        <AgentAvatar seed={draft.avatar.seed} motion="always" />
+                        <AgentAvatar seed={draft.avatar.seed} url={avatarUrl()} motion="always" />
                         <span class="agent-settings-avatar-badge" aria-hidden="true">
                           <Pencil class="agent-settings-avatar-badge-icon" />
                         </span>
@@ -1292,19 +1295,26 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                       <FlameLookDialog
                         open={draft.avatar.pickerOpen}
                         look={look()}
+                        avatarUrl={avatarUrl()}
+                        uploadBusy={draft.avatar.uploadBusy}
                         onOpenChange={(open) =>
                           setDraft((state) => {
                             state.avatar.pickerOpen = open;
                           })
                         }
+                        onUploadImage={(file) => void uploadAgentAvatar(file)}
+                        onRemoveImage={() => void setCustomAvatar(null)}
                         onChange={(next) => {
                           const seed = flameAvatarSeed(next);
-                          setDraft((state) => {
-                            state.avatar.seed = seed;
-                            state.avatar.hue = null;
-                            state.avatar.color = null;
-                          });
-                          void saveAgentPatch({ avatarSeed: seed, avatarHue: null, avatarColor: null });
+                          void (async () => {
+                            if (avatarUrl() && !(await setCustomAvatar(null))) return;
+                            setDraft((state) => {
+                              state.avatar.seed = seed;
+                              state.avatar.hue = null;
+                              state.avatar.color = null;
+                            });
+                            await saveAgentPatch({ avatarSeed: seed, avatarHue: null, avatarColor: null });
+                          })();
                         }}
                       />
                     </>

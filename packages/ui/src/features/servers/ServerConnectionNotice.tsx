@@ -65,7 +65,7 @@ export interface ServerConnectionNoticeProps {
   onExited?: (() => void) | undefined;
   onMountViews?: (() => void) | undefined;
   screen?: boolean;
-  loadingScene?: "pile" | "quiet";
+  loadingScene?: "pile" | "flame" | "quiet";
   hideDetails?: boolean;
   onRetry: () => void;
   onWaitedLong?: ((waited: boolean) => void) | undefined;
