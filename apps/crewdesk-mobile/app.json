@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "Crewdesk",
+    "slug": "crewdesk-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "crewdesk",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#080808",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.dossware.crewdesk"
+    },
+    "android": {
+      "package": "com.dossware.crewdesk",
+      "adaptiveIcon": {
+        "backgroundColor": "#080808"
+      }
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "plugins": ["expo-router", "expo-secure-store"]
+  }
+}
