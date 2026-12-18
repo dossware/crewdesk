@@ -60,6 +60,15 @@ paths:
           content:
             application/json:
               example: { status: error, database: { dialect: postgres, reachable: false } }
+  /readyz:
+    get:
+      operationId: getReady
+      tags: [Service]
+      summary: Readiness (database reachable)
+      security: []
+      responses:
+        "200": { description: "The database answers." }
+        "503": { description: "The database does not answer." }
   /openapi.yaml:
     get:
       operationId: getOpenApiYaml

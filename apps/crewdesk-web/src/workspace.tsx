@@ -1,12 +1,11 @@
-import { Hash, Moon, Sun, Users } from "lucide-react";
+import { Hash, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { checkConnection } from "@/lib/api";
 import { t } from "@/lib/text";
 import { ChannelScreen } from "./screens/channel-screen";
 import { ChannelsScreen } from "./screens/channels-screen";
-import { ConnectScreen } from "./screens/connect-screen";
+import { EnterpriseLanding } from "./screens/enterprise-landing";
 import { TeammateScreen } from "./screens/teammate-screen";
 import { TeammatesScreen } from "./screens/teammates-screen";
 
@@ -16,18 +15,14 @@ type View =
   | { kind: "channels" }
   | { kind: "channel"; channelId: string };
 
-const THEME_KEY = "crewdesk.theme";
-
 export function Workspace() {
   const [ready, setReady] = useState<boolean | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [view, setView] = useState<View>({ kind: "teammates" });
-  const [dark, setDark] = useState(false);
 
   useEffect(() => {
-    const stored = sessionStorage.getItem(THEME_KEY) === "dark";
-    setDark(stored);
-    document.documentElement.classList.toggle("dark", stored);
+    sessionStorage.removeItem("crewdesk.theme");
+    document.documentElement.classList.add("dark");
     let active = true;
     void checkConnection().then((result) => {
       if (!active) return;
@@ -49,15 +44,9 @@ export function Workspace() {
       </main>
     );
   }
-  if (!ready) return <ConnectScreen notice={notice} onReady={() => setReady(true)} />;
+  if (!ready) return <EnterpriseLanding notice={notice} onReady={() => setReady(true)} />;
 
   const section = view.kind === "channel" || view.kind === "channels" ? "channels" : "teammates";
-  const toggleTheme = () => {
-    const next = !dark;
-    setDark(next);
-    sessionStorage.setItem(THEME_KEY, next ? "dark" : "light");
-    document.documentElement.classList.toggle("dark", next);
-  };
 
   return (
     <div className="grid min-h-screen min-w-[960px] grid-cols-[240px_1fr] bg-background">
@@ -85,11 +74,6 @@ export function Workspace() {
             {t("crewdeskWeb.nav.channels")}
           </Button>
         </nav>
-        <Separator className="mt-auto" />
-        <Button type="button" variant="outline" onClick={toggleTheme}>
-          {dark ? <Sun className="size-4" aria-hidden="true" /> : <Moon className="size-4" aria-hidden="true" />}
-          {dark ? t("crewdeskWeb.theme.light") : t("crewdeskWeb.theme.dark")}
-        </Button>
       </aside>
       <main className="p-8">
         {view.kind === "teammates" ? (

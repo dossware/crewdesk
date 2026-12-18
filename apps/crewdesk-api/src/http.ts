@@ -157,15 +157,66 @@ export class DataApi {
   }
 
   /** The fetch handler for Bun.serve. Never throws: every failure becomes the JSON error shape. */
-  async fetch(request: Request): Promise<Response> {
-    return this.#withCors(await this.#handle(request));
+  async fetch(request: Request, clientIp = "unknown"): Promise<Response> {
+    return this.#withSecurityHeaders(this.#withCors(await this.#handle(request, clientIp)));
   }
 
-  async #handle(request: Request): Promise<Response> {
+  /** Baseline browser security headers on every response. */
+  #withSecurityHeaders(response: Response): Response {
+    const h = response.headers;
+    h.set("strict-transport-security", "max-age=63072000; includeSubDomains; preload");
+    h.set("x-content-type-options", "nosniff");
+    h.set("x-frame-options", "DENY");
+    h.set("referrer-policy", "strict-origin-when-cross-origin");
+    h.set("permissions-policy", "camera=(), microphone=(), geolocation=()");
+    if (!h.has("content-security-policy")) {
+      const isDocs = (h.get("content-type") ?? "").startsWith("text/html");
+      h.set(
+        "content-security-policy",
+        isDocs
+          ? "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: https:; font-src 'self' data: https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net; worker-src blob:; frame-ancestors 'none'; base-uri 'self'"
+          : "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+      );
+    }
+    return response;
+  }
+
+  /** Failed bearer-token attempts per client in the current window. */
+  #authFailures = new Map<string, { count: number; resetAt: number }>();
+
+  #authBlocked(clientIp: string): boolean {
+    const entry = this.#authFailures.get(clientIp);
+    if (!entry || entry.resetAt <= Date.now()) return false;
+    return entry.count >= AUTH_FAILURE_LIMIT;
+  }
+
+  #recordAuthFailure(clientIp: string): void {
+    const now = Date.now();
+    if (this.#authFailures.size > 10_000) {
+      for (const [k, v] of this.#authFailures) if (v.resetAt <= now) this.#authFailures.delete(k);
+    }
+    const entry = this.#authFailures.get(clientIp);
+    if (!entry || entry.resetAt <= now)
+      this.#authFailures.set(clientIp, { count: 1, resetAt: now + AUTH_FAILURE_WINDOW_MS });
+    else entry.count += 1;
+  }
+
+  async #handle(request: Request, clientIp: string): Promise<Response> {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { status: 204 });
     try {
       if (url.pathname.startsWith("/api/") && !this.#authorized(request)) {
+        if (this.#authBlocked(clientIp)) {
+          console.warn(JSON.stringify({ event: "auth_rate_limited", path: url.pathname, client: clientIp }));
+          const response = errorResponse(new ApiError(429, "rate_limited", "too many failed authentication attempts"));
+          response.headers.set("retry-after", String(AUTH_FAILURE_WINDOW_MS / 1000));
+          return response;
+        }
+        this.#recordAuthFailure(clientIp);
+        // Never log the presented token.
+        console.warn(
+          JSON.stringify({ event: "auth_failure", method: request.method, path: url.pathname, client: clientIp }),
+        );
         const response = errorResponse(new ApiError(401, "unauthorized", "send a valid Authorization: Bearer token"));
         response.headers.set("www-authenticate", 'Bearer realm="crewdesk"');
         return response;
@@ -214,6 +265,14 @@ export class DataApi {
       } catch (error) {
         console.error("[crewdesk] health check failed", error instanceof Error ? error.message : error);
         return json({ status: "error", database: { dialect: store.db.dialect, reachable: false } }, 503);
+      }
+    });
+    this.#route("GET", "/readyz", async () => {
+      try {
+        await store.db.ping();
+        return json({ status: "ready" });
+      } catch {
+        return json({ status: "not_ready" }, 503);
       }
     });
     this.#route("GET", "/openapi.yaml", async () => {
@@ -342,6 +401,9 @@ export class DataApi {
 
 // Scalar renders /openapi.json. It loads @scalar/api-reference from a CDN in the browser; the API
 // itself has no runtime dependency on it.
+const AUTH_FAILURE_LIMIT = 20;
+const AUTH_FAILURE_WINDOW_MS = 60_000;
+
 const DOCS_HTML = `<!doctype html>
 <html lang="en">
   <head>

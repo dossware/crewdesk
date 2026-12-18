@@ -41,13 +41,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): DataApiConfig 
   }
   const apiToken = optional(env, "API_TOKEN");
   if (apiToken !== null && apiToken.length < 16) throw new Error("API_TOKEN must have at least 16 characters");
+  const corsOrigin = optional(env, "CORS_ORIGIN");
+  if (corsOrigin === "*") {
+    throw new Error("CORS_ORIGIN must be one explicit origin (for example https://crewdesk.example.com), not '*'");
+  }
   return {
     host: optional(env, "HOST") ?? "127.0.0.1",
     port: integer(env, "PORT", 8787, 0, 65535),
     databaseUrl,
     sqlitePath: optional(env, "SQLITE_PATH") ?? "./data/crewdesk.db",
     apiToken,
-    corsOrigin: optional(env, "CORS_ORIGIN"),
+    corsOrigin,
     maxBodyBytes: integer(env, "MAX_BODY_BYTES", 1_048_576, 1024, 64 * 1_048_576),
   };
 }
