@@ -68,8 +68,7 @@
       "nursery": {
         "noFloatingPromises": "error",
         "noMisleadingReturnType": "error",
-        "noUnsafeTypeAssertion": "error",
-        "useReduceTypeParameter": "error"
+        "noUnsafeTypeAssertion": "error"
       },
       "style": {
         "noNonNullAssertion": "error",
