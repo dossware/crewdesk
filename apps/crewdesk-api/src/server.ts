@@ -7,14 +7,18 @@ const config = loadConfig();
 const { api, store } = await createApp(config);
 
 if (!isLoopbackHost(config.host) && config.apiToken === null) {
-  console.warn(`[crewdesk] listening on ${config.host} without API_TOKEN: anyone who can reach it can read and write`);
+  // Fail closed: never expose the API unauthenticated beyond loopback.
+  console.error(
+    `[crewdesk] refusing to listen on ${config.host} without API_TOKEN: set API_TOKEN (>=16 chars) or bind HOST to 127.0.0.1`,
+  );
+  process.exit(1);
 }
 
 const server = Bun.serve({
   hostname: config.host,
   port: config.port,
   maxRequestBodySize: config.maxBodyBytes,
-  fetch: (request) => api.fetch(request),
+  fetch: (request, server) => api.fetch(request, server.requestIP(request)?.address ?? "unknown"),
 });
 
 console.log(

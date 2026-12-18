@@ -10,6 +10,7 @@ export type ErrorCode =
   | "payload_too_large"
   | "unsupported_media_type"
   | "service_unavailable"
+  | "rate_limited"
   | "internal";
 
 export interface ErrorDetail {
