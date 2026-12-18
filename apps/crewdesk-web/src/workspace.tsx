@@ -5,7 +5,7 @@ import { checkConnection } from "@/lib/api";
 import { t } from "@/lib/text";
 import { ChannelScreen } from "./screens/channel-screen";
 import { ChannelsScreen } from "./screens/channels-screen";
-import { ConnectScreen } from "./screens/connect-screen";
+import { EnterpriseLanding } from "./screens/enterprise-landing";
 import { TeammateScreen } from "./screens/teammate-screen";
 import { TeammatesScreen } from "./screens/teammates-screen";
 
@@ -44,7 +44,7 @@ export function Workspace() {
       </main>
     );
   }
-  if (!ready) return <ConnectScreen notice={notice} onReady={() => setReady(true)} />;
+  if (!ready) return <EnterpriseLanding notice={notice} onReady={() => setReady(true)} />;
 
   const section = view.kind === "channel" || view.kind === "channels" ? "channels" : "teammates";
 
