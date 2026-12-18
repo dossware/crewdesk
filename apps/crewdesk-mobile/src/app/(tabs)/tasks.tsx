@@ -1,8 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Badge, Card, EmptyState, ErrorBanner, Field, GhostButton, PrimaryButton, SectionTitle } from "@/components/ui";
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { GlassCluster, GlassPillButton } from "@/components/glass";
+import {
+  Badge,
+  Card,
+  EmptyState,
+  ErrorBanner,
+  Field,
+  GhostButton,
+  KpiTile,
+  PillChip,
+  PrimaryButton,
+  ScreenHeader,
+  SectionTitle,
+} from "@/components/ui";
 import { useLang } from "@/hooks/use-lang";
-import { colors, radius } from "@/theme";
+import { colors, space } from "@/theme";
 import {
   type Agent,
   type AgentTask,
@@ -85,49 +98,74 @@ export default function TasksScreen() {
     <ScrollView
       style={styles.root}
       contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load()} tintColor={colors.text} />}
     >
+      <ScreenHeader
+        title={t("งาน", "Tasks")}
+        subtitle={t("สั่งงานและติดตามความคืบหน้า", "Assign and close agent tasks")}
+        right={
+          <GlassCluster>
+            <GlassPillButton label={t("รีเฟรช", "Refresh")} onPress={() => void load()} disabled={refreshing} />
+          </GlassCluster>
+        }
+      />
+
       <ErrorBanner message={err} />
 
-      <SectionTitle title={t("สั่งงานใหม่", "New Task")} />
-      <Card style={styles.formCard}>
-        <View style={styles.chipWrap}>
-          {agents.map((ag) => (
-            <Pressable
-              key={ag.id}
-              onPress={() => setTargetAgent(ag.id)}
-              style={[styles.chip, targetAgent === ag.id && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, targetAgent === ag.id && styles.chipTextActive]}>{ag.name}</Text>
-            </Pressable>
-          ))}
-        </View>
-        <Field
-          label={t("รายละเอียดงาน", "Task title")}
-          value={title}
-          onChangeText={setTitle}
-          placeholder={t("เช่น สรุปรายงานประจำวัน", "e.g. Prepare daily summary")}
-        />
-        <PrimaryButton
-          label={t("สร้างงาน", "Create Task")}
-          loading={busy}
-          disabled={!targetAgent || !title.trim()}
-          onPress={() => void addTask()}
-        />
-      </Card>
+      <View style={styles.kpiRow}>
+        <KpiTile value={openTasks.length} label={t("กำลังทำ", "Open")} />
+        <KpiTile value={closedTasks.length} label={t("ปิดแล้ว", "Closed")} />
+      </View>
 
-      <SectionTitle title={t("งานที่เปิดอยู่", "Open Tasks")} right={`${openTasks.length}`} />
+      {agents.length > 0 ? (
+        <Card style={styles.formCard}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+            {agents.map((ag) => (
+              <PillChip
+                key={ag.id}
+                label={ag.name}
+                active={targetAgent === ag.id}
+                onPress={() => setTargetAgent(ag.id)}
+              />
+            ))}
+          </ScrollView>
+          <Field
+            label={t("งานใหม่", "New task")}
+            value={title}
+            onChangeText={setTitle}
+            placeholder={t("พิมพ์หัวข้องาน...", "Describe the task...")}
+          />
+          <PrimaryButton
+            label={t("สร้างงาน", "Create task")}
+            onPress={() => void addTask()}
+            loading={busy}
+            disabled={!targetAgent || !title.trim()}
+          />
+        </Card>
+      ) : null}
+
+      <SectionTitle title={t("งานที่เปิดอยู่", "Open Tasks")} right={String(openTasks.length)} />
       {openTasks.length === 0 && !refreshing ? (
         <EmptyState title={t("ไม่มีงานค้าง", "No open tasks")} />
       ) : (
-        openTasks.map((item) => (
-          <Card key={item.id} style={styles.itemCard}>
+        openTasks.map((task) => (
+          <Card key={task.id} style={styles.rowCard}>
             <View style={styles.rowBetween}>
               <View style={styles.flex}>
-                <Text style={styles.itemTitle}>{item.title}</Text>
-                <Text style={styles.meta}>{item.agentName}</Text>
+                <Text style={styles.rowTitle} numberOfLines={2}>
+                  {task.title}
+                </Text>
+                <Text style={styles.rowSub} numberOfLines={1}>
+                  {task.agentName}
+                </Text>
               </View>
-              <GhostButton label={t("ปิดงาน", "Close")} disabled={busy} onPress={() => void markClosed(item.id)} />
+              <GhostButton
+                label={t("ปิดงาน", "Close")}
+                compact
+                disabled={busy}
+                onPress={() => void markClosed(task.id)}
+              />
             </View>
           </Card>
         ))
@@ -135,13 +173,18 @@ export default function TasksScreen() {
 
       {closedTasks.length > 0 ? (
         <>
-          <SectionTitle title={t("ปิดแล้ว", "Closed")} right={`${closedTasks.length}`} />
-          {closedTasks.slice(0, 10).map((item) => (
-            <Card key={item.id} style={styles.itemCard}>
+          <SectionTitle title={t("ปิดแล้ว", "Closed")} right={String(closedTasks.length)} />
+          {closedTasks.slice(0, 8).map((task) => (
+            <Card key={task.id} style={styles.rowCard}>
               <View style={styles.rowBetween}>
-                <Text style={styles.meta}>{item.title}</Text>
-                <Badge label={item.agentName} />
+                <Text style={styles.rowTitle} numberOfLines={1}>
+                  {task.title}
+                </Text>
+                <Badge label={t("เสร็จ", "Closed")} />
               </View>
+              <Text style={styles.rowSub} numberOfLines={1}>
+                {task.agentName}
+              </Text>
             </Card>
           ))}
         </>
@@ -152,23 +195,13 @@ export default function TasksScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 16, gap: 10 },
-  formCard: { gap: 12 },
-  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  chip: {
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surfaceAlt,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  chipActive: { backgroundColor: colors.primaryBg, borderColor: colors.primaryBg },
-  chipText: { color: colors.muted, fontSize: 12, fontWeight: "600" },
-  chipTextActive: { color: colors.primaryText },
-  itemCard: { gap: 6 },
-  rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10 },
+  content: { paddingHorizontal: space.xl, paddingBottom: 120, gap: space.md },
+  kpiRow: { flexDirection: "row", gap: space.sm },
+  formCard: { gap: space.md },
+  chipRow: { flexDirection: "row", gap: space.sm },
+  rowCard: { gap: 4 },
+  rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md },
   flex: { flex: 1, gap: 2 },
-  itemTitle: { color: colors.text, fontSize: 15, fontWeight: "700" },
-  meta: { color: colors.muted, fontSize: 13 },
+  rowTitle: { color: colors.text, fontSize: 16, fontWeight: "700", flex: 1 },
+  rowSub: { color: colors.muted, fontSize: 14 },
 });

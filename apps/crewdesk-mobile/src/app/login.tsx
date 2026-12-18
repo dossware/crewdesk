@@ -1,11 +1,12 @@
 import { Redirect } from "expo-router";
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Card, ErrorBanner, Field, PrimaryButton } from "@/components/ui";
+import { GlassCluster, GlassPillButton } from "@/components/glass";
+import { Card, ErrorBanner, Field, PillChip, PrimaryButton } from "@/components/ui";
 import { useAuth } from "@/hooks/use-auth";
 import { useLang } from "@/hooks/use-lang";
-import { colors, radius } from "@/theme";
+import { colors, radius, space } from "@/theme";
 import { CLOUD_ORIGIN, CrewdeskApiError, type LoginMode } from "@/utils/api";
 
 export default function LoginScreen() {
@@ -44,9 +45,12 @@ export default function LoginScreen() {
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <View style={styles.topRow}>
             <Text style={styles.brand}>Crewdesk</Text>
-            <Pressable onPress={() => setLang(lang === "th" ? "en" : "th")} style={styles.langBtn}>
-              <Text style={styles.langText}>{lang === "th" ? "EN" : "ไทย"}</Text>
-            </Pressable>
+            <GlassCluster>
+              <GlassPillButton
+                label={lang === "th" ? "EN" : "ไทย"}
+                onPress={() => setLang(lang === "th" ? "en" : "th")}
+              />
+            </GlassCluster>
           </View>
 
           <Text style={styles.subtitle}>
@@ -54,17 +58,8 @@ export default function LoginScreen() {
           </Text>
 
           <View style={styles.segment}>
-            {(["cloud", "org"] as const).map((m) => (
-              <Pressable
-                key={m}
-                onPress={() => pickMode(m)}
-                style={[styles.segmentItem, mode === m && styles.segmentActive]}
-              >
-                <Text style={[styles.segmentText, mode === m && styles.segmentTextActive]}>
-                  {m === "cloud" ? "Dossware" : t("องค์กร", "Organization")}
-                </Text>
-              </Pressable>
-            ))}
+            <PillChip label="Dossware" active={mode === "cloud"} onPress={() => pickMode("cloud")} />
+            <PillChip label={t("องค์กร", "Organization")} active={mode === "org"} onPress={() => pickMode("org")} />
           </View>
 
           <Card style={styles.form}>
@@ -94,13 +89,7 @@ export default function LoginScreen() {
               secureTextEntry
               placeholder="cd_..."
             />
-
-            <Field
-              label={t("ชื่อที่แสดงในช่องคุย", "Display Name")}
-              value={author}
-              onChangeText={setAuthor}
-              placeholder="Owner"
-            />
+            <Field label={t("ชื่อที่แสดง", "Display Name")} value={author} onChangeText={setAuthor} placeholder="Owner" />
 
             <ErrorBanner message={err} />
 
@@ -108,7 +97,7 @@ export default function LoginScreen() {
               label={t("เชื่อมต่อ", "Connect")}
               onPress={() => void submit()}
               loading={busy}
-              disabled={!token.trim() || (mode === "org" && !server.trim())}
+              disabled={mode === "org" && !server.trim()}
             />
           </Card>
         </ScrollView>
@@ -120,41 +109,20 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
-  scroll: { flexGrow: 1, justifyContent: "center", padding: 20, gap: 14 },
+  scroll: { flexGrow: 1, justifyContent: "center", padding: space.xl, gap: space.lg },
   topRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  brand: { color: colors.text, fontSize: 32, fontWeight: "800", letterSpacing: -0.8 },
-  langBtn: {
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    borderRadius: radius.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    backgroundColor: colors.surface,
-  },
-  langText: { color: colors.text, fontSize: 12, fontWeight: "600" },
-  subtitle: { color: colors.muted, fontSize: 14, marginBottom: 6 },
-  segment: {
-    flexDirection: "row",
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    padding: 4,
-    gap: 4,
-  },
-  segmentItem: { flex: 1, paddingVertical: 10, borderRadius: radius.sm, alignItems: "center" },
-  segmentActive: { backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.borderStrong },
-  segmentText: { color: colors.muted, fontSize: 14, fontWeight: "600" },
-  segmentTextActive: { color: colors.text },
-  form: { gap: 14, padding: 18 },
+  brand: { color: colors.text, fontSize: 36, lineHeight: 42, fontWeight: "700", letterSpacing: -1 },
+  subtitle: { color: colors.muted, fontSize: 15, lineHeight: 22 },
+  segment: { flexDirection: "row", gap: space.sm },
+  form: { gap: space.lg, padding: space.xl },
   cloudRow: {
     backgroundColor: colors.surfaceAlt,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.sm,
-    padding: 11,
+    borderRadius: radius.md,
+    padding: space.md,
     gap: 2,
   },
-  cloudLabel: { color: colors.subtle, fontSize: 11, fontWeight: "600" },
-  cloudValue: { color: colors.text, fontSize: 13, fontWeight: "500" },
+  cloudLabel: { color: colors.subtle, fontSize: 12, fontWeight: "600" },
+  cloudValue: { color: colors.text, fontSize: 14, fontWeight: "500" },
 });

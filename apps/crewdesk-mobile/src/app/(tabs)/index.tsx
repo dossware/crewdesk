@@ -1,9 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Card, EmptyState, ErrorBanner, Field, PrimaryButton, SectionTitle } from "@/components/ui";
+import { RefreshControl, ScrollView, StyleSheet, Text } from "react-native";
+import { GlassCluster, GlassPillButton } from "@/components/glass";
+import {
+  Card,
+  EmptyState,
+  ErrorBanner,
+  Field,
+  PillChip,
+  PrimaryButton,
+  ScreenHeader,
+  SectionTitle,
+} from "@/components/ui";
 import { useAuth } from "@/hooks/use-auth";
 import { useLang } from "@/hooks/use-lang";
-import { colors, radius } from "@/theme";
+import { colors, space } from "@/theme";
 import {
   type Channel,
   type ChannelMessage,
@@ -48,7 +58,7 @@ export default function ChannelsScreen() {
     void load();
   }, [load]);
 
-  const selectChannel = async (id: string) => {
+  const switchChannel = async (id: string) => {
     setActiveId(id);
     setErr("");
     try {
@@ -58,7 +68,7 @@ export default function ChannelsScreen() {
     }
   };
 
-  const sendMsg = async () => {
+  const sendMessage = async () => {
     if (!activeId || !draft.trim()) return;
     setSending(true);
     setErr("");
@@ -73,83 +83,83 @@ export default function ChannelsScreen() {
     }
   };
 
+  const activeChannel = channels.find((c) => c.id === activeId);
+
   return (
     <ScrollView
       style={styles.root}
       contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load()} tintColor={colors.text} />}
     >
+      <ScreenHeader
+        title={t("ช่องคุย", "Channels")}
+        subtitle={activeChannel ? `#${activeChannel.name}` : t("ห้องคุยทีมและเอเจนต์", "Team & agent channels")}
+        right={
+          <GlassCluster>
+            <GlassPillButton label={t("รีเฟรช", "Refresh")} onPress={() => void load()} disabled={refreshing} />
+          </GlassCluster>
+        }
+      />
+
       <ErrorBanner message={err} />
 
-      <SectionTitle title={t("ช่องคุย", "Channels")} right={`${channels.length}`} />
-      {channels.length === 0 && !refreshing ? (
-        <EmptyState title={t("ยังไม่มีช่องคุย", "No channels yet")} />
-      ) : (
-        <View style={styles.chipWrap}>
+      {channels.length > 0 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
           {channels.map((ch) => (
-            <Pressable
+            <PillChip
               key={ch.id}
-              onPress={() => void selectChannel(ch.id)}
-              style={[styles.chip, activeId === ch.id && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, activeId === ch.id && styles.chipTextActive]}>#{ch.name || ch.title}</Text>
-            </Pressable>
+              label={`#${ch.name}`}
+              active={ch.id === activeId}
+              onPress={() => void switchChannel(ch.id)}
+            />
           ))}
-        </View>
-      )}
+        </ScrollView>
+      ) : null}
 
       {activeId ? (
-        <>
-          <SectionTitle title={t("ข้อความ", "Messages")} right={`${messages.length}`} />
-          {messages.length === 0 ? (
-            <EmptyState title={t("ยังไม่มีข้อความในช่องนี้", "No messages in this channel")} />
-          ) : (
-            messages.map((m) => (
-              <Card key={m.id} style={styles.msgCard}>
-                <Text style={styles.author}>{m.author.name}</Text>
-                <Text style={styles.msgText}>{m.text}</Text>
-              </Card>
-            ))
-          )}
-
-          <Card style={styles.composer}>
-            <Field
-              label={t("ส่งข้อความ", "Send Message")}
-              value={draft}
-              onChangeText={setDraft}
-              placeholder={t("พิมพ์ข้อความถึงทีม...", "Write a message...")}
-              multiline
-            />
-            <PrimaryButton
-              label={t("ส่ง", "Send")}
-              loading={sending}
-              disabled={!draft.trim()}
-              onPress={() => void sendMsg()}
-            />
-          </Card>
-        </>
+        <Card style={styles.composer}>
+          <Field
+            label={t("ส่งข้อความใหม่", "New message")}
+            value={draft}
+            onChangeText={setDraft}
+            placeholder={t("พิมพ์ข้อความถึงทีม...", "Write to the channel...")}
+          />
+          <PrimaryButton
+            label={t("ส่งข้อความ", "Send")}
+            onPress={() => void sendMessage()}
+            loading={sending}
+            disabled={!draft.trim()}
+          />
+        </Card>
       ) : null}
+
+      <SectionTitle title={t("ข้อความล่าสุด", "Recent Messages")} right={String(messages.length)} />
+      {messages.length === 0 && !refreshing ? (
+        <EmptyState title={t("ยังไม่มีข้อความในช่องนี้", "No messages yet")} />
+      ) : (
+        messages
+          .slice(-25)
+          .reverse()
+          .map((m) => (
+            <Card key={m.id} style={styles.msgCard}>
+              <Text style={styles.author} numberOfLines={1}>
+                {m.author.name}
+              </Text>
+              <Text style={styles.body}>{m.text}</Text>
+            </Card>
+          ))
+      )}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 16, gap: 10 },
-  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  chipActive: { backgroundColor: colors.primaryBg, borderColor: colors.primaryBg },
-  chipText: { color: colors.muted, fontSize: 13, fontWeight: "600" },
-  chipTextActive: { color: colors.primaryText },
+  content: { paddingHorizontal: space.xl, paddingBottom: 120, gap: space.md },
+  chipRow: { flexDirection: "row", gap: space.sm },
+  composer: { gap: space.md },
   msgCard: { gap: 4 },
-  author: { color: colors.muted, fontSize: 12, fontWeight: "700" },
-  msgText: { color: colors.text, fontSize: 14, lineHeight: 20 },
-  composer: { gap: 12, marginTop: 6 },
+  author: { color: colors.muted, fontSize: 12, fontWeight: "600" },
+  body: { color: colors.text, fontSize: 15, lineHeight: 22 },
 });

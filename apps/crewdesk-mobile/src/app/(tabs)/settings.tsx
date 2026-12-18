@@ -1,9 +1,18 @@
 import { useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
-import { Card, ErrorBanner, Field, GhostButton, PrimaryButton, SectionTitle } from "@/components/ui";
+import {
+  Card,
+  ErrorBanner,
+  Field,
+  GhostButton,
+  PillChip,
+  PrimaryButton,
+  ScreenHeader,
+  SectionTitle,
+} from "@/components/ui";
 import { useAuth } from "@/hooks/use-auth";
 import { useLang } from "@/hooks/use-lang";
-import { colors } from "@/theme";
+import { colors, space } from "@/theme";
 import { appVersion, CLOUD_ORIGIN, CrewdeskApiError } from "@/utils/api";
 
 export default function SettingsScreen() {
@@ -33,7 +42,9 @@ export default function SettingsScreen() {
   };
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.root} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScreenHeader title={t("ตั้งค่า", "Settings")} subtitle={`Crewdesk v${appVersion}`} />
+
       <SectionTitle title={t("เซิร์ฟเวอร์องค์กร", "Organization Server")} />
       <Card style={styles.card}>
         <Field
@@ -60,18 +71,13 @@ export default function SettingsScreen() {
       </Card>
 
       <SectionTitle title={t("ภาษา", "Language")} />
-      <Card style={styles.langRow}>
-        <View style={styles.flex}>
-          <GhostButton label="ไทย" onPress={() => setLang("th")} disabled={lang === "th"} />
-        </View>
-        <View style={styles.flex}>
-          <GhostButton label="English" onPress={() => setLang("en")} disabled={lang === "en"} />
-        </View>
-      </Card>
+      <View style={styles.langRow}>
+        <PillChip label="ไทย" active={lang === "th"} onPress={() => setLang("th")} />
+        <PillChip label="English" active={lang === "en"} onPress={() => setLang("en")} />
+      </View>
 
       <SectionTitle title={t("บัญชี", "Account")} />
       <Card style={styles.card}>
-        <Text style={styles.meta}>Crewdesk Mobile v{appVersion}</Text>
         <GhostButton label={t("ออกจากระบบ", "Disconnect")} danger onPress={() => void disconnect()} />
       </Card>
     </ScrollView>
@@ -80,10 +86,8 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 16, gap: 10 },
-  card: { gap: 12 },
-  langRow: { flexDirection: "row", gap: 8 },
-  flex: { flex: 1 },
-  saved: { color: colors.text, fontSize: 13 },
-  meta: { color: colors.muted, fontSize: 13 },
+  content: { paddingHorizontal: space.xl, paddingBottom: 120, gap: space.md },
+  card: { gap: space.md },
+  langRow: { flexDirection: "row", gap: space.sm },
+  saved: { color: colors.text, fontSize: 13, fontWeight: "600" },
 });

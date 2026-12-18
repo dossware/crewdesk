@@ -1,62 +1,56 @@
-import { Redirect, Tabs } from "expo-router";
-import { Text } from "react-native";
+import { Redirect } from "expo-router";
+import { NativeTabs } from "expo-router/unstable-native-tabs";
 import { useAuth } from "@/hooks/use-auth";
 import { useLang } from "@/hooks/use-lang";
 import { colors } from "@/theme";
 
-function TabGlyph({ glyph, focused }: { glyph: string; focused: boolean }) {
-  return <Text style={{ color: focused ? colors.text : colors.subtle, fontSize: 16, fontWeight: "700" }}>{glyph}</Text>;
-}
-
 export default function TabsLayout() {
-  const { connected, loading } = useAuth();
+  const { connected } = useAuth();
   const { t } = useLang();
 
-  if (!loading && !connected) return <Redirect href="/login" />;
+  if (!connected) return <Redirect href="/login" />;
 
   return (
-    <Tabs
-      screenOptions={{
-        headerStyle: { backgroundColor: colors.bg },
-        headerTintColor: colors.text,
-        headerShadowVisible: false,
-        tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.border,
-          borderTopWidth: 1,
-        },
-        tabBarActiveTintColor: colors.text,
-        tabBarInactiveTintColor: colors.subtle,
+    <NativeTabs
+      tintColor="#ffffff"
+      backgroundColor={colors.bg}
+      minimizeBehavior="onScrollDown"
+      iconColor={{ default: "#8e8e93", selected: "#ffffff" }}
+      labelStyle={{
+        default: { color: "#8e8e93", fontSize: 11, fontWeight: "500" },
+        selected: { color: "#ffffff", fontSize: 11, fontWeight: "600" },
       }}
     >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: t("ช่องคุย", "Channels"),
-          tabBarIcon: ({ focused }) => <TabGlyph glyph="#" focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="tasks"
-        options={{
-          title: t("งาน", "Tasks"),
-          tabBarIcon: ({ focused }) => <TabGlyph glyph="✓" focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="team"
-        options={{
-          title: t("ทีม", "Teammates"),
-          tabBarIcon: ({ focused }) => <TabGlyph glyph="◎" focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="settings"
-        options={{
-          title: t("ตั้งค่า", "Settings"),
-          tabBarIcon: ({ focused }) => <TabGlyph glyph="⚙" focused={focused} />,
-        }}
-      />
-    </Tabs>
+      <NativeTabs.Trigger name="index">
+        <NativeTabs.Trigger.Icon
+          sf={{ default: "bubble.left.and.bubble.right", selected: "bubble.left.and.bubble.right.fill" }}
+          md="forum"
+        />
+        <NativeTabs.Trigger.Label>{t("ช่องคุย", "Channels")}</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+
+      <NativeTabs.Trigger name="tasks">
+        <NativeTabs.Trigger.Icon
+          sf={{ default: "checkmark.circle", selected: "checkmark.circle.fill" }}
+          md="task_alt"
+        />
+        <NativeTabs.Trigger.Label>{t("งาน", "Tasks")}</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+
+      <NativeTabs.Trigger name="team">
+        <NativeTabs.Trigger.Icon sf={{ default: "person.2", selected: "person.2.fill" }} md="group" />
+        <NativeTabs.Trigger.Label>{t("ทีม", "Team")}</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+
+      <NativeTabs.Trigger name="settings">
+        <NativeTabs.Trigger.Icon sf={{ default: "gearshape", selected: "gearshape.fill" }} md="settings" />
+        <NativeTabs.Trigger.Label>{t("ตั้งค่า", "Settings")}</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+
+      <NativeTabs.Trigger name="(search)" role="search">
+        <NativeTabs.Trigger.Icon sf="magnifyingglass" md="search" />
+        <NativeTabs.Trigger.Label>{t("ค้นหา", "Search")}</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+    </NativeTabs>
   );
 }

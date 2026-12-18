@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Badge, Card, EmptyState, ErrorBanner, GhostButton, SectionTitle } from "@/components/ui";
+import { GlassCluster, GlassPillButton } from "@/components/glass";
+import { Badge, Card, EmptyState, ErrorBanner, GhostButton, ScreenHeader, SectionTitle } from "@/components/ui";
 import { useLang } from "@/hooks/use-lang";
-import { colors } from "@/theme";
+import { colors, space } from "@/theme";
 import { type Agent, CrewdeskApiError, listAgents, type QueueState, queueState, setQueuePaused } from "@/utils/api";
 
 export default function TeamScreen() {
@@ -60,8 +61,18 @@ export default function TeamScreen() {
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load()} tintColor={colors.text} />}
     >
+      <ScreenHeader
+        title={t("ทีม", "Team")}
+        subtitle={t("สมาชิกเอเจนต์และคิวงาน", "AI teammates & queue controls")}
+        right={
+          <GlassCluster>
+            <GlassPillButton label={t("รีเฟรช", "Refresh")} onPress={() => void load()} disabled={refreshing} />
+          </GlassCluster>
+        }
+      />
+
       <ErrorBanner message={err} />
-      <SectionTitle title={t("สมาชิกทีม", "Teammates")} right={`${agents.length}`} />
+      <SectionTitle title={t("สมาชิกทีม", "Teammates")} right={String(agents.length)} />
 
       {agents.length === 0 && !refreshing ? (
         <EmptyState title={t("ยังไม่มีสมาชิกทีม", "No teammates found")} />
@@ -69,31 +80,29 @@ export default function TeamScreen() {
         agents.map((ag) => {
           const q = queues[ag.id];
           return (
-            <Card key={ag.id} style={styles.card}>
+            <Card key={ag.id} style={styles.rowCard}>
               <View style={styles.rowBetween}>
                 <View style={styles.flex}>
-                  <Text style={styles.name}>{ag.name}</Text>
-                  <Text style={styles.meta}>{ag.title || ag.model}</Text>
+                  <Text style={styles.rowTitle} numberOfLines={1}>
+                    {ag.name}
+                  </Text>
+                  <Text style={styles.rowSub} numberOfLines={1}>
+                    {[ag.title, ag.model, q ? t(`คิว ${q.queued}`, `${q.queued} queued`) : null]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </Text>
                 </View>
                 {q ? (
-                  <Badge
-                    label={q.paused ? t("หยุดคิว", "Paused") : t(`คิว ${q.queued}`, `Queue ${q.queued}`)}
-                    critical={q.paused}
-                  />
-                ) : null}
-              </View>
-              <Text style={styles.model}>
-                {ag.provider} · {ag.model}
-              </Text>
-              {q ? (
-                <View style={styles.actions}>
                   <GhostButton
-                    label={q.paused ? t("เดินคิวต่อ", "Resume queue") : t("หยุดคิวชั่วคราว", "Pause queue")}
+                    label={q.paused ? t("ทำงานต่อ", "Resume") : t("พักคิว", "Pause")}
+                    compact
                     disabled={busyId === ag.id}
                     onPress={() => void toggleQueue(ag.id, !q.paused)}
                   />
-                </View>
-              ) : null}
+                ) : (
+                  <Badge label={ag.provider} />
+                )}
+              </View>
             </Card>
           );
         })
@@ -104,12 +113,10 @@ export default function TeamScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 16, gap: 10 },
-  card: { gap: 8 },
-  rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
+  content: { paddingHorizontal: space.xl, paddingBottom: 120, gap: space.md },
+  rowCard: { gap: 6 },
+  rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md },
   flex: { flex: 1, gap: 2 },
-  name: { color: colors.text, fontSize: 15, fontWeight: "700" },
-  meta: { color: colors.muted, fontSize: 13 },
-  model: { color: colors.subtle, fontSize: 12 },
-  actions: { flexDirection: "row", marginTop: 2 },
+  rowTitle: { color: colors.text, fontSize: 16, fontWeight: "700" },
+  rowSub: { color: colors.muted, fontSize: 14 },
 });
