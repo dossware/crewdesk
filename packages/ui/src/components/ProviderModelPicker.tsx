@@ -24,6 +24,7 @@ import {
   defaultProviderModel,
   ENABLED_CUSTOM_PROVIDERS,
   isCustomProviderHarness,
+  isKnownAgentProvider,
   isReasoningEffort,
   PICKER_PROVIDERS,
   providerDisplayName,
@@ -174,9 +175,21 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   let root: HTMLDivElement | undefined;
   let popover: HTMLElement | undefined;
 
-  const visibleProviders = createMemo(() =>
-    PROVIDERS.filter((provider) => provider === CUSTOM_RAIL || !providerTurnedOff(props.agentStatus, provider)),
-  );
+  const visibleProviders = createMemo(() => {
+    const base = PROVIDERS.filter(
+      (provider) => provider === CUSTOM_RAIL || !providerTurnedOff(props.agentStatus, provider),
+    );
+    // Self-hosted / local runtimes may expose extra known providers (e.g. OpenCode → Ollama).
+    const extras = [...new Set(props.modelOptions.map((model) => model.provider))].filter(
+      (provider): provider is AgentProviderId =>
+        isKnownAgentProvider(provider) &&
+        !base.includes(provider) &&
+        !providerTurnedOff(props.agentStatus, provider) &&
+        (props.agentStatus.providers?.some((row) => row.id === provider && row.state === "available") ??
+          props.modelOptions.some((model) => model.provider === provider)),
+    );
+    return [...base, ...extras];
+  });
   const railPool = (rail: RailId) => {
     if (rail === CUSTOM_RAIL) return null;
     const status = props.agentStatus?.providers?.find((row) => row.id === rail);
@@ -1349,8 +1362,11 @@ function pickerModelKey(model: PickerModel): string {
 }
 
 function railOf(key: RailKey): RailId {
-  const rail = key.split(":", 1)[0];
-  return PROVIDERS.find((candidate) => candidate === rail) ?? CUSTOM_RAIL;
+  const rail = key.split(":", 1)[0] ?? CUSTOM_RAIL;
+  if (rail === CUSTOM_RAIL) return CUSTOM_RAIL;
+  if (PROVIDERS.some((candidate) => candidate === rail)) return rail as RailId;
+  if (isKnownAgentProvider(rail)) return rail;
+  return CUSTOM_RAIL;
 }
 
 function wireProvider(rail: RailId): AgentProviderId {
@@ -1358,7 +1374,10 @@ function wireProvider(rail: RailId): AgentProviderId {
 }
 
 function railName(rail: RailId, t: AppTranslate): string {
-  return rail === CUSTOM_RAIL ? t("provider.picker.custom") : agentProviderName(rail);
+  if (rail === CUSTOM_RAIL) return t("provider.picker.custom");
+  // OpenCode is the local Ollama slot on self-hosted web.
+  if (rail === "opencode") return "Ollama";
+  return agentProviderName(rail);
 }
 
 function railDefaultModel(rail: RailId): AgentModelId | null {

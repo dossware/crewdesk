@@ -38,9 +38,16 @@ export function resolveCreationModel(
   });
   if (start)
     return { provider: start.provider, model: start.model.id, reasoningEffort: start.model.defaultReasoningEffort };
+  const pickerSet = new Set<string>(PICKER_PROVIDERS);
+  const catalogProviders = [...new Set(modelOptions.map((option) => option.provider))];
+  const extras = catalogProviders.filter((provider) => !pickerSet.has(provider));
   const ordered: AgentProviderId[] = preferred
-    ? [preferred, ...PICKER_PROVIDERS.filter((provider) => provider !== preferred)]
-    : [...PICKER_PROVIDERS];
+    ? [
+        preferred,
+        ...PICKER_PROVIDERS.filter((provider) => provider !== preferred),
+        ...extras.filter((p) => p !== preferred),
+      ]
+    : [...PICKER_PROVIDERS, ...extras];
   const runnable = (provider: AgentProviderId) => {
     const row = status?.providers?.find((item) => item.id === provider);
     return !row || row.state === "available" || row.state === "checking";

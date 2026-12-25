@@ -408,6 +408,39 @@ export function fieldText(node: WorkflowNode, name: string): string {
   return typeof value === "string" ? value : "";
 }
 
+// Every step upstream of `nodeId` (not only direct parents), oldest first, with
+// duplicate texts removed. Pass-through steps (condition/approval) repeat their
+// parent's text, so de-duplication keeps the final output from repeating itself.
+export function upstreamOutputs(
+  graph: WorkflowGraph,
+  nodeId: string,
+  latest: ReadonlyMap<
+    string,
+    { readonly output?: string | null; readonly createdAt: string; readonly endedAt?: string | null }
+  >,
+): string[] {
+  const parents = incoming(graph.edges);
+  const kinds = new Map(graph.nodes.map((node) => [node.id, node.kind]));
+  const seen = new Set([nodeId]);
+  const pending = [nodeId];
+  const found: { at: string; text: string }[] = [];
+  while (pending.length > 0) {
+    const id = pending.pop();
+    if (id === undefined) break;
+    for (const edge of parents.get(id) ?? []) {
+      if (seen.has(edge.from)) continue;
+      seen.add(edge.from);
+      pending.push(edge.from);
+      const step = latest.get(edge.from);
+      if (!step || kinds.get(edge.from) === "trigger") continue;
+      const text = step.output?.trim() ?? "";
+      if (text) found.push({ at: step.endedAt ?? step.createdAt, text });
+    }
+  }
+  found.sort((left, right) => (left.at < right.at ? -1 : left.at > right.at ? 1 : 0));
+  return [...new Set(found.map((item) => item.text))];
+}
+
 export function inputText(inputs: readonly string[]): string {
   const parts = inputs.map((input) => input.trim()).filter(Boolean);
   const text =

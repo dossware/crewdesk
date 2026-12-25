@@ -1,4 +1,4 @@
-import { AppLogo } from "@openbot/brand";
+import { AppLogo, BRAND_PRODUCT_NAME } from "@openbot/brand";
 import type { AppVariant } from "@openbot/contracts/ipc";
 import { TRANSLATED_LOCALES, type TranslatedLocale } from "@openbot/i18n";
 import { APP_LANGUAGE_OPTIONS, type AppLanguageOption } from "@openbot/i18n/languages";
@@ -20,7 +20,7 @@ interface WheelEntry {
   option: AppLanguageOption;
 }
 
-const PRODUCT_NAME = "Agents";
+const PRODUCT_NAME = BRAND_PRODUCT_NAME;
 const TITLE_ID = "language-wheel-title";
 
 const WHEEL: readonly WheelEntry[] = APP_LANGUAGE_OPTIONS.flatMap((option) => {
@@ -261,8 +261,14 @@ export function LanguageWheel(props: LanguageWheelProps) {
     <main class="account-login-screen" lang={props.language}>
       <div class="language-wheel-shell">
         <header class="account-login-brand-lockup">
-          <AppLogo variant={props.variant} animation="blink" interactive class="account-login-logo" />
-          <span class="account-login-wordmark">{PRODUCT_NAME}</span>
+          <AppLogo
+            variant={props.variant}
+            animation="blink"
+            interactive
+            lockup
+            class="account-login-logo"
+          />
+          <span class="sr-only">{PRODUCT_NAME}</span>
         </header>
         <h1 id={TITLE_ID} class="language-wheel-title">
           {t("account.language.title")}

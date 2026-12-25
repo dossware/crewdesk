@@ -26,7 +26,7 @@ import {
 } from "@openbot/contracts/team-protocol/current";
 import { sourceText } from "@openbot/i18n/source";
 import { spentUsageWindow } from "@openbot/team-client/plan-limits";
-import { Button, CopyButton, Input, toast } from "@openbot/ui";
+import { AudioLines, Button, CopyButton, Input, toast, X } from "@openbot/ui";
 import { AwaitingReplies } from "@openbot/ui/features/conversation/AwaitingReplies";
 import { ComposerAddMenu } from "@openbot/ui/features/conversation/ComposerAddMenu";
 import { ComposerAttachmentRow } from "@openbot/ui/features/conversation/ComposerAttachmentRow";
@@ -182,7 +182,10 @@ export function ConversationComposer() {
   };
   const openVoiceConversation = () =>
     voiceConversationAvailable() && !voiceConversationOpen() ? toggleVoiceConversation : undefined;
+  // On web (runtime present), keep a dedicated call button always visible; don't hide it behind an empty composer.
+  const dedicatedCallButton = () => Boolean(props.runtime && (props.agent || channel) && voiceConversationAvailable());
   const sendVoice = (): ComposerSendVoice | undefined => {
+    if (dedicatedCallButton()) return undefined;
     if (!(props.agent || channel) || !voiceConversationAvailable()) return undefined;
     if (composerHasContent() || editingDeliveryId() || sharedVoicePhase() !== "idle") return undefined;
     if (attachmentBusy() || uploadFailed() || submitting() || !agentReady() || providerUpdateRequired())
@@ -922,6 +925,24 @@ export function ConversationComposer() {
                     {t("composer.upload.cancel")}
                   </Button>
                 )}
+              </Show>
+              <Show when={dedicatedCallButton()}>
+                <Button
+                  variant="ghost"
+                  type="button"
+                  class="voice-button"
+                  aria-label={
+                    voiceConversationOpen() ? t("conversation.voice.end") : t("conversation.voice.start")
+                  }
+                  title={voiceConversationOpen() ? t("conversation.voice.end") : t("conversation.voice.start")}
+                  data-cuelume-tap={voiceConversationOpen() ? "close" : "open"}
+                  disabled={!agentReady() || sendStarting()}
+                  onClick={() => toggleVoiceConversation()}
+                >
+                  <Show when={voiceConversationOpen()} fallback={<AudioLines aria-hidden="true" />}>
+                    <X aria-hidden="true" />
+                  </Show>
+                </Button>
               </Show>
               <Show when={voiceAvailable()} fallback={<SendControl />}>
                 <ComposerVoiceControls

@@ -1,5 +1,5 @@
 .app-logo {
-  --app-logo-background: #1a1a1a;
+  --app-logo-background: transparent;
   --app-logo-mark: var(--openbot-logo-production);
   --app-logo-eye: var(--openbot-logo-production-eye);
   position: relative;
@@ -7,6 +7,43 @@
   overflow: hidden;
   border-radius: var(--openbot-radius-logo);
   isolation: isolate;
+}
+
+.app-logo-brand {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: default;
+}
+
+.app-logo-brand[data-interactive="true"] {
+  cursor: pointer;
+}
+
+.app-logo-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+}
+
+.app-logo-brand[data-click-reaction="wink"] .app-logo-image {
+  animation: app-logo-brand-pop 360ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+@keyframes app-logo-brand-pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(0.94);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 .app-logo[data-interactive="true"]:focus {

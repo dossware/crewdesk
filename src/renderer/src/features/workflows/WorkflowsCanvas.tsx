@@ -298,7 +298,12 @@ export function WorkflowsCanvas(props: {
     const telegram = props.admin && workflows.telegram().length > 0;
     const slack = props.admin && workflows.slack().length > 0;
     const outputs = [
-      ...WORKFLOW_FEATURES_V1.outputs.filter((output) => output !== "channel" || workflows.places().length > 0),
+      // Always offer Notification + File on self-hosted / local hosts.
+      "notify" as const,
+      "file" as const,
+      ...WORKFLOW_FEATURES_V1.outputs.filter(
+        (output) => output !== "notify" && output !== "file" && (output !== "channel" || workflows.places().length > 0),
+      ),
       ...(props.admin && workflows.channels().length > 0 ? (["chat-channel"] as const) : []),
     ];
     const added = [
